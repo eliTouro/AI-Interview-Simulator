@@ -103,7 +103,8 @@ export const api = {
   audioUrl: (id: string, turn: number) => `/api/interviews/${id}/audio/${turn}`,
   logs: (id: string) => request<{ logs: AiLog[] }>(`/api/interviews/${id}/logs`),
   team: () => request<{ summary: TeamSummary; interviews: InterviewSummary[] }>('/api/team/interviews'),
-  exportUrl: '/api/team/export',
+  exportPage: (offset: number) =>
+    request<{ exportedAt: string; promptVersion: string; total: number; next: number | null; interviews: unknown[] }>(`/api/team/export?offset=${offset}&limit=10`),
 };
 
 /** Fire-and-forget: mark an interview ended early when the tab closes. */

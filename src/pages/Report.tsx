@@ -184,7 +184,9 @@ export default function ReportPage() {
           Report
         </TabBtn>
         <TabBtn active={tab === 'transcript'} onClick={() => setTab('transcript')} icon={<MessageSquareQuote className="size-4" />} id="transcript">
-          Transcript<span className="max-sm:hidden">&nbsp;&amp; audio</span>
+          <span>
+            Transcript<span className="max-sm:hidden"> &amp; audio</span>
+          </span>
         </TabBtn>
       </div>
 
@@ -342,9 +344,9 @@ function ReportBody({ iv }: { iv: Interview }) {
       {/* Measures overview */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={<MessageSquareQuote className="size-4" />} label="Filler words" value={`${totals.fillers}`} sub={totals.perMin !== null ? `${totals.perMin} per minute` : '—'} flagged={totals.fillerFlags} />
-        <Stat icon={<Timer className="size-4" />} label="Avg. answer length" value={duration(totals.avgLen)} sub="aim for 30s – 2 min" flagged={totals.lenFlags} />
+        <Stat icon={<Timer className="size-4" />} label="Answer length" value={duration(totals.avgLen)} sub="average · aim for 30s – 2 min" flagged={totals.lenFlags} />
         <Stat icon={<Repeat className="size-4" />} label="Rambling" value={`${totals.rambling} of ${answers.length}`} sub="answers" flagged={totals.rambling} />
-        <Stat icon={<Clock className="size-4" />} label="Avg. time to start" value={duration(totals.avgStart)} sub="flagged over 10s" flagged={totals.startFlags} />
+        <Stat icon={<Clock className="size-4" />} label="Time to start" value={duration(totals.avgStart)} sub="average · flagged over 10s" flagged={totals.startFlags} />
       </div>
 
       {/* Question by question */}

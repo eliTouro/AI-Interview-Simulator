@@ -562,22 +562,22 @@ route('GET', '/api/team/interviews', async (req) => {
   return json({ summary, interviews: settled.map((iv) => summarize(iv, costs[iv.id] ?? 0)) });
 });
 
+// T2: export everything except audio. Function responses are size-limited, so the
+// export is served in pages; the Team view joins them into one downloaded file.
 route('GET', '/api/team/export', async (req) => {
   await requireStaff(req);
+  const url = new URL(req.url);
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+  const limit = Math.min(25, Math.max(1, Number(url.searchParams.get('limit')) || 10));
   const all = await db.listAllInterviews();
-  const full = await Promise.all(
-    all.map(async (iv) => {
+  const page = all.slice(offset, offset + limit);
+  const interviews = await Promise.all(
+    page.map(async (iv) => {
       const withT = await withTranscripts(await settle(iv));
       const logs = await db.listLogs(iv.id);
       return { ...withT, aiCostUsd: logs.reduce((a, l) => a + (l.costUsd || 0), 0), aiCallLogs: logs };
     }),
   );
-  const body = JSON.stringify({ exportedAt: new Date().toISOString(), promptVersion: PROMPT_VERSION, note: 'Audio is not included.', interviews: full }, null, 2);
-  return new Response(body, {
-    headers: {
-      'content-type': 'application/json',
-      'content-disposition': `attachment; filename="interviews-export-${new Date().toISOString().slice(0, 10)}.json"`,
-      'cache-control': 'no-store',
-    },
-  });
+  const next = offset + limit < all.length ? offset + limit : null;
+  return json({ exportedAt: new Date().toISOString(), promptVersion: PROMPT_VERSION, total: all.length, offset, next, interviews }, 200, { 'cache-control': 'no-store' });
 });

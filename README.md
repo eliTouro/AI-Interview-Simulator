@@ -107,7 +107,7 @@ All routes are under `/api` and use the session cookie. Errors are `{ "error": "
 | `GET /interviews/:id/report/plan` · `POST …/report/block/:q` · `POST …/report/finalize` | Build the report step by step |
 | `POST /interviews/:id/rating` | Rate the report (1–5 and an optional comment) |
 | `GET /interviews/:id/audio/:turn` | Play an answer's audio (owner or staff only) |
-| `GET /interviews/:id/logs` · `GET /team/interviews` · `GET /team/export` | Staff only: AI call log, all interviews with summary, JSON export |
+| `GET /interviews/:id/logs` · `GET /team/interviews` · `GET /team/export?offset=0&limit=10` | Staff only: AI call log, all interviews with summary, JSON export (paged; the Export button joins the pages into one file) |
 
 ---
 

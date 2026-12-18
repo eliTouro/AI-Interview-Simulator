@@ -2,8 +2,9 @@ import { CheckCircle2, ChevronRight, CircleDollarSign, Download, PlayCircle, Sea
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { InterviewStatus, InterviewSummary, TeamSummary } from '../../shared/types';
-import { Button, Card, EmptyState, Notice, PageLoader, Pill, StatusBadge, btn } from '../components/ui';
+import { Button, Card, EmptyState, Notice, PageLoader, Pill, StatusBadge } from '../components/ui';
 import { api } from '../lib/api';
+import { useToast } from '../lib/toast';
 import { dateTime, usd } from '../lib/format';
 
 type Filter = 'all' | InterviewStatus | 'deleted';
@@ -13,6 +14,37 @@ export default function TeamPage() {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [exporting, setExporting] = useState<string | null>(null);
+  const toast = useToast();
+
+  // T2: one button exports every interview (no audio) as a single JSON file.
+  async function exportAll() {
+    setExporting('…');
+    try {
+      const interviews: unknown[] = [];
+      let offset: number | null = 0;
+      let meta = { exportedAt: '', promptVersion: '', total: 0 };
+      while (offset !== null) {
+        const page = await api.exportPage(offset);
+        meta = { exportedAt: meta.exportedAt || page.exportedAt, promptVersion: page.promptVersion, total: page.total };
+        interviews.push(...page.interviews);
+        setExporting(`${interviews.length} of ${page.total}`);
+        offset = page.next;
+      }
+      const file = new Blob([JSON.stringify({ ...meta, note: 'Audio is not included.', interviews }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = `interviews-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    } catch (e) {
+      toast({ kind: 'error', title: 'Export failed', body: e instanceof Error ? e.message : 'Please try again.' });
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const load = () =>
     api
@@ -46,9 +78,9 @@ export default function TeamPage() {
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Team view</h1>
           <p className="mt-2 max-w-2xl text-muted">Every user’s interviews, including failed ones and ones users deleted. Open any interview for its transcript, audio, report, rating and AI call log.</p>
         </div>
-        <a href={api.exportUrl} className={btn('secondary')} download data-testid="export">
-          <Download className="size-4" /> Export all (JSON, no audio)
-        </a>
+        <Button variant="secondary" onClick={() => void exportAll()} loading={exporting !== null} data-testid="export">
+          <Download className="size-4" /> {exporting ? `Exporting ${exporting}…` : 'Export all (JSON, no audio)'}
+        </Button>
       </div>
 
       {error && (
