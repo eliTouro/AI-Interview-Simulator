@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Interview Practice: AI behavioral interview simulator</title>
+    <meta
+      name="description"
+      content="Practice a realistic behavioral interview by voice, then get a feedback report on what you said and how you said it."
+    />
+    <meta name="theme-color" content="#0a0b10" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content="Interview Practice" />
+    <meta property="og:description" content="A realistic mock behavioral interview by voice, with a feedback report afterward." />
+    <script>
+      try {
+        const t = localStorage.getItem('theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This site needs JavaScript to run the interview.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
