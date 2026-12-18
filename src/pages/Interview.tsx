@@ -449,7 +449,7 @@ export default function InterviewPage() {
   };
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pt-10 md:pb-12">
+    <section className="mx-auto max-w-6xl px-4 pb-[calc(8rem+var(--badge-h)+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pt-10 md:pb-12">
       <h1 className="sr-only">Interview, question {qNum} of {interview.plannedQuestions}</h1>
       {!online && (
         <div className="mb-4">
@@ -582,7 +582,7 @@ export default function InterviewPage() {
           )}
 
           {/* Controls */}
-          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg p-4 pb-[calc(max(1rem,env(safe-area-inset-bottom))+var(--badge-h))] md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
               {phase === 'ready' ? (
                 <Button size="lg" className="min-w-0 flex-1 sm:max-w-xs" onClick={begin} data-testid="begin">

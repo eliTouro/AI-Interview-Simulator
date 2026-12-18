@@ -181,7 +181,15 @@ route('POST', '/api/auth/dev', async (req) => {
 route('POST', '/api/auth/logout', async () => json({ ok: true }, 200, { 'set-cookie': clearCookie() }));
 
 route('GET', '/api/me', async (req) => {
-  const user = await requireUser(req);
+  let user: StoredUser;
+  try {
+    user = await requireUser(req);
+  } catch (e) {
+    // ?soft=1 is the app's own "am I signed in?" check: answer null instead of a 401,
+    // so a signed-out visitor's browser console shows no error.
+    if (e instanceof HttpError && e.status === 401 && new URL(req.url).searchParams.has('soft')) return json(null);
+    throw e;
+  }
   const body: MeResponse = { user: publicUser(user), quota: await quotaFor(user) };
   return json(body);
 });

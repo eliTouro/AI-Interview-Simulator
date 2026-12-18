@@ -138,7 +138,7 @@ export function Layout({ children, focus = false }: { children: ReactNode; focus
       </main>
       {!focus && (
         <footer className="no-print border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6 pb-[calc(2rem+var(--badge-h))]">
             <p>Interview Practice is for rehearsal. It does not replace a real interviewer.</p>
             <div className="flex gap-4">
               {me ? (
@@ -176,8 +176,8 @@ function MobileTabs({ staff }: { staff: boolean }) {
     `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-accent' : 'text-muted'}`;
   return (
     <>
-      <div className="h-[calc(4.5rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden />
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-bg/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Main">
+      <div className="h-[calc(4.5rem+var(--badge-h)+env(safe-area-inset-bottom))] md:hidden" aria-hidden />
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-bg/85 pb-[calc(var(--badge-h)+env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden" aria-label="Main">
         <NavLink to="/setup" className={cls}>
           <Mic className="size-5" /> Practice
         </NavLink>

@@ -107,6 +107,21 @@ body::before {
   background: var(--accent-soft);
 }
 
+/* Netlify's free plan adds a 64px "Powered by Netlify" badge, fixed at the bottom right.
+   --badge-h lets fixed bottom bars and the footer leave room for it. */
+:root {
+  --badge-h: 0px;
+}
+:root:has(#nl-badge-frame) {
+  --badge-h: 64px;
+}
+
+/* Google's sign-in button is an iframe. In dark mode the browser paints it on an opaque white
+   box unless its color scheme matches the iframe's own document. */
+iframe[src*='accounts.google.com'] {
+  color-scheme: normal;
+}
+
 @layer base {
   :focus-visible {
     outline: 2px solid var(--accent);

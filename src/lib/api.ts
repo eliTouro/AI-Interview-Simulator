@@ -67,7 +67,7 @@ export interface InterviewDetail {
 
 export const api = {
   config: () => request<AppConfig>('/api/config'),
-  me: () => request<MeResponse>('/api/me'),
+  me: () => request<MeResponse | null>('/api/me?soft=1'),
   signInGoogle: (credential: string) => request<{ user: PublicUser }>('/api/auth/google', { method: 'POST', json: { credential } }),
   signInDev: (email: string, name: string) => request<{ user: PublicUser }>('/api/auth/dev', { method: 'POST', json: { email, name } }),
   signOut: () => request<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
