@@ -150,7 +150,7 @@ After one short answer, all three "top" fixes have to point at the same answer, 
 
 This shuts out users who can't speak or can't use a microphone, and the spec has no accessibility note at all.
 
-**What we did:** Kept voice-only, as specified. Every control works from the keyboard (Space = Done answering), the live captions help hard-of-hearing users, and the interviewer's question is always shown as text.
+**What we did:** Kept voice-only, as specified. Every control works from the keyboard and has a screen-reader label, the live captions help hard-of-hearing users, and the interviewer's question is always shown as text.
 
 ### 20. "Average AI cost" that the APIs don't report
 > **T3.** "the average AI cost per interview."
