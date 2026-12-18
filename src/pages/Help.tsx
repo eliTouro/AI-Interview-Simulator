@@ -23,7 +23,7 @@ export default function Help() {
       <div className="mt-10 space-y-4">
         <Section icon={<Lock className="size-5" />} title="1. Sign in">
           Sign in with any Google account. The first time, you’ll read a short notice about how recordings are saved, and accept it. Each account can
-          start up to <b>3 interviews per day</b> (the counter resets at midnight Eastern time). Interviews that fail because of a technical problem don’t count.
+          start up to <b>3 interviews per day</b> (the counter resets at midnight Eastern time; Setup shows the exact reset time). Interviews that fail because of a technical problem don’t count.
         </Section>
         <Section icon={<Mic className="size-5" />} title="2. Set up">
           Optionally type the role you’re preparing for (for example “Software engineering intern”) so questions fit it. Pick <b>Short</b> (3 questions)
@@ -34,7 +34,7 @@ export default function Help() {
             <li>The interviewer speaks each question aloud and shows it as text.</li>
             <li>Answer out loud. Take your time: <b>pausing never ends your turn</b>.</li>
             <li>
-              Click <b>Done answering</b> (or press Space on a laptop) when you’re finished. The interviewer replies within a few seconds.
+              Click <b>Done answering</b> when you’re finished. The interviewer usually replies within a few seconds.
             </li>
             <li>After each main question you’ll get 1 or 2 follow-ups about something specific you said.</li>
             <li>Each answer can run up to 3 minutes. You’ll get a warning at 2:30.</li>
@@ -92,7 +92,7 @@ export default function Help() {
         </Faq>
         <Faq q="Can I type my answers?">No. This is voice practice, so answers are spoken only.</Faq>
         <Faq q="What happens if I close the tab or lose my connection?">
-          Answers you’ve already given stay saved. The interview shows in History as <b>ended early</b>, and you can still get a report on those answers.
+          Answers you’ve already given stay saved. The interview shows in History as <b>ended early</b> (right away if you close the tab, or after 10 minutes without a connection), and you can still get a report on those answers.
         </Faq>
         <Faq q="What if the AI service has a problem?">
           We tell you in plain words and retry once. If it fails again, the interview is saved as <b>failed</b> with what was captured, and it doesn’t count toward your daily limit.

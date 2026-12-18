@@ -49,4 +49,4 @@ export const BLOCK_INSTRUCTION = `Below is one main question and the candidate's
 
 export const FIXES_INSTRUCTION = `Using the per-answer notes and measures below, write:
 - summary: one or two sentences on how the candidate came across overall.
-- fixes: EXACTLY 3 top things to fix, most important first. Each must be concrete and actionable, point to ONE specific answer by its answer_id, and say what to do differently in that answer. Use the measures (filler words, length, rambling, time to start) when they are the real problem; otherwise focus on content (specifics, personal ownership, results).`;
+- fixes: EXACTLY 3 top things to fix, most important first. Each must be concrete and actionable, point to ONE specific answer by its answer_id, and say what to do differently in that answer. Use the measures (filler words, length, rambling, time to start) when they are the real problem; otherwise focus on content (specifics, personal ownership, results). If there are fewer than 3 answers, several fixes may point to the same answer, but each must address a different kind of problem (for example content, structure, delivery) so no two fixes say the same thing.`;

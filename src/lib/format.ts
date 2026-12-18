@@ -33,7 +33,7 @@ export const STATUS_LABEL: Record<InterviewStatus, string> = {
   in_progress: 'In progress',
   completed: 'Completed',
   ended_early: 'Ended early',
-  failed: 'Failed',
+  failed: 'Failed (tech issue)',
 };
 
 export const lengthLabel = (l: 'short' | 'standard') => (l === 'short' ? 'Short · 3 questions' : 'Standard · 5 questions');

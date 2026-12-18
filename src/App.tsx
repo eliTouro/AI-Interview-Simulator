@@ -1,4 +1,5 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { MotionConfig } from 'motion/react';
+import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { PageLoader } from './components/ui';
@@ -62,14 +63,34 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+const TITLES: [RegExp, string][] = [
+  [/^\/$/, 'AI behavioral interview practice'],
+  [/^\/setup/, 'Set up an interview'],
+  [/^\/interview\//, 'Interview in progress'],
+  [/^\/interviews\//, 'Interview report'],
+  [/^\/history/, 'History'],
+  [/^\/team\/interviews\//, 'Team view · Interview'],
+  [/^\/team/, 'Team view'],
+  [/^\/help/, 'How it works'],
+];
+
 function RouteKeyed({ children }: { children: ReactNode }) {
   const loc = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    const t = TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? 'Page not found';
+    document.title = `${t} · Interview Practice`;
+    // Move focus to the new page for keyboard and screen-reader users (not on first load).
+    if (first.current) first.current = false;
+    else if (!loc.hash) document.getElementById('main')?.focus({ preventScroll: true });
+  }, [loc.pathname, loc.hash]);
   return <div key={loc.pathname}>{children}</div>;
 }
 
 export function App() {
   return (
     <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
       <ToastProvider>
         <SessionProvider>
           <BrowserRouter>
@@ -89,6 +110,7 @@ export function App() {
           </BrowserRouter>
         </SessionProvider>
       </ToastProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

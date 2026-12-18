@@ -124,7 +124,7 @@ export default function TeamPage() {
                           </div>
                         </div>
                         <div className="hidden text-right text-sm sm:block">
-                          <p className="tabular-nums">{iv.answers} answers</p>
+                          <p className="tabular-nums">{iv.answers} answer{iv.answers === 1 ? '' : 's'}</p>
                           <p className="text-faint">
                             {usd(iv.aiCostUsd)}
                             {iv.rating ? ` · ★ ${iv.rating}` : ''}

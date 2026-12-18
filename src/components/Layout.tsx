@@ -71,7 +71,7 @@ export function Layout({ children, focus = false }: { children: ReactNode; focus
           )}
           <div className="ml-auto flex items-center gap-1">
             {!focus && (
-              <NavLink to="/help" className={({ isActive }) => `${navCls({ isActive })} hidden sm:inline-flex`}>
+              <NavLink to="/help" className={({ isActive }) => navCls({ isActive }).replace('inline-flex', 'hidden sm:inline-flex')}>
                 <HelpCircle className="size-4" /> How it works
               </NavLink>
             )}
@@ -128,7 +128,7 @@ export function Layout({ children, focus = false }: { children: ReactNode; focus
           </div>
         </div>
       </header>
-      <main id="main" className="flex-1">
+      <main id="main" className="flex-1 outline-none" tabIndex={-1}>
         {children}
       </main>
       {!focus && (
@@ -162,7 +162,7 @@ function MobileTabs({ staff }: { staff: boolean }) {
     `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-accent' : 'text-muted'}`;
   return (
     <>
-      <div className="h-16 md:hidden" aria-hidden />
+      <div className="h-[calc(4.5rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden />
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-bg/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Main">
         <NavLink to="/setup" className={cls}>
           <Mic className="size-5" /> Practice

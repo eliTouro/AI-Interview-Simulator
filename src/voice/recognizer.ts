@@ -17,6 +17,8 @@ export class LiveRecognizer {
   private interim = '';
   private gotFirst = false;
   private restarts = 0;
+  private errorStreak = 0;
+  private fastEnds = 0;
   private lastStart = 0;
 
   constructor(private events: RecognizerEvents) {}
@@ -57,13 +59,14 @@ export class LiveRecognizer {
         this.gotFirst = true;
         this.events.onFirstResult?.(performance.now());
       }
+      this.errorStreak = 0;
       this.events.onText([...this.finals, ...this.sessionFinals].join(' ').trim(), this.interim);
     };
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.active = false;
         this.events.onFatal?.('blocked', 'Speech recognition is blocked. Allow microphone access and reload.');
-      } else if (e.error === 'network' && this.restarts > 4) {
+      } else if ((e.error === 'network' || e.error === 'audio-capture' || e.error === 'language-not-supported') && ++this.errorStreak > 3) {
         this.active = false;
         this.events.onFatal?.('network', 'The browser’s speech service is unreachable. Your audio is still being recorded.');
       }
@@ -77,7 +80,15 @@ export class LiveRecognizer {
       this.interim = '';
       if (!this.active) return;
       this.restarts++;
-      const wait = Date.now() - this.lastStart < 1000 ? 300 : 0;
+      const quick = Date.now() - this.lastStart < 1000;
+      this.fastEnds = quick ? this.fastEnds + 1 : 0;
+      if (this.fastEnds > 10) {
+        // The recognizer keeps dying instantly (common on iOS while the mic is held): stop trying.
+        this.active = false;
+        this.events.onFatal?.('network', 'Live captions aren’t available right now. Your answer is still being recorded and will be transcribed.');
+        return;
+      }
+      const wait = quick ? 300 : 0;
       setTimeout(() => this.active && this.spawn(SR), wait);
     };
     this.rec = rec;

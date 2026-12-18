@@ -105,7 +105,17 @@ export default function ReportPage() {
       </section>
     );
   }
-  if (!detail) return <PageLoader label="Loading your interview…" />;
+  if (!detail) {
+    // Straight from the interview: show the report progress right away, not a bare spinner.
+    if ((location.state as { justFinished?: boolean } | null)?.justFinished) {
+      return (
+        <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+          <Generating gen={{ state: 'running', done: 0, total: 1, step: 'Saving your last answer…' }} onRetry={() => {}} />
+        </section>
+      );
+    }
+    return <PageLoader label="Loading your interview…" />;
+  }
 
   const iv = detail.interview;
   const answered = iv.turns.filter((t) => t.answer);
@@ -164,21 +174,21 @@ export default function ReportPage() {
       {iv.status === 'failed' && (
         <div className="mt-8">
           <Notice tone="bad" title="This interview failed" icon={<AlertTriangle className="size-5" />}>
-            <p>{iv.failureReason || 'The AI service failed.'} It was saved with what was captured and does not count toward the daily limit.</p>
+            <p>{iv.failureReason || 'The AI service failed.'} It was saved with what was captured, and it doesn’t count toward the daily limit.</p>
           </Notice>
         </div>
       )}
 
-      <div className="no-print mt-8 flex gap-1 rounded-xl border border-line p-1 sm:inline-flex" role="tablist">
-        <TabBtn active={tab === 'report'} onClick={() => setTab('report')} icon={<FileText className="size-4" />}>
+      <div className="no-print mt-8 flex gap-1 rounded-xl border border-line p-1 sm:inline-flex" role="tablist" aria-label="Interview sections">
+        <TabBtn active={tab === 'report'} onClick={() => setTab('report')} icon={<FileText className="size-4" />} id="report">
           Report
         </TabBtn>
-        <TabBtn active={tab === 'transcript'} onClick={() => setTab('transcript')} icon={<MessageSquareQuote className="size-4" />}>
-          Transcript &amp; audio
+        <TabBtn active={tab === 'transcript'} onClick={() => setTab('transcript')} icon={<MessageSquareQuote className="size-4" />} id="transcript">
+          Transcript<span className="max-sm:hidden">&nbsp;&amp; audio</span>
         </TabBtn>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'transcript' ? (
           <FullTranscript iv={iv} />
         ) : iv.report ? (
@@ -189,7 +199,13 @@ export default function ReportPage() {
             <p className="mt-1 text-sm text-muted">This interview ended before any answer was given, so there’s nothing to report on.</p>
             {detail.viewerIsOwner && <ButtonLink to="/setup" className="mt-5">Start a new interview</ButtonLink>}
           </Card>
-        ) : iv.status === 'in_progress' ? null : (
+        ) : iv.status === 'in_progress' ? null : iv.status === 'failed' ? (
+          <Card className="p-8 text-center">
+            <p className="font-medium">No report for a failed interview</p>
+            <p className="mx-auto mt-1 max-w-md text-sm text-muted">The answers that were captured are under <b>Transcript &amp; audio</b>.</p>
+            {detail.viewerIsOwner && <ButtonLink to="/setup" className="mt-5">Start a new interview</ButtonLink>}
+          </Card>
+        ) : (
           <Generating gen={gen} onRetry={generate} />
         )}
       </div>
@@ -211,13 +227,15 @@ export default function ReportPage() {
   );
 }
 
-function TabBtn({ active, onClick, icon, children }: { active: boolean; onClick: () => void; icon: ReactNode; children: ReactNode }) {
+function TabBtn({ active, onClick, icon, children, id }: { active: boolean; onClick: () => void; icon: ReactNode; children: ReactNode; id: string }) {
   return (
     <button
       role="tab"
+      id={`tab-${id}`}
+      aria-controls={`panel-${id}`}
       aria-selected={active}
       onClick={onClick}
-      className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition sm:flex-none ${active ? 'bg-surface-2 text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+      className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition sm:flex-none ${active ? 'bg-elev text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted hover:text-fg'}`}
     >
       {icon}
       {children}
@@ -245,8 +263,8 @@ function Generating({ gen, onRetry }: { gen: Gen; onRetry: () => void }) {
         <Loader2 className="size-5 animate-spin text-accent" />
         <p className="font-medium">Writing your feedback report</p>
       </div>
-      <p className="mt-1 text-sm text-muted">{gen.state === 'running' ? gen.step : 'Starting…'} This usually takes 15–45 seconds.</p>
-      <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2">
+      <p className="mt-1 text-sm text-muted" role="status">{gen.state === 'running' ? gen.step : 'Starting…'} This usually takes 15–45 seconds.</p>
+      <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Report progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(95, pct)}>
         <motion.div className="h-full rounded-full bg-gradient-to-r from-accent to-accent-2" animate={{ width: `${Math.min(95, pct)}%` }} transition={{ duration: 0.6 }} />
       </div>
       <div className="mt-6 space-y-3" aria-hidden>
@@ -277,7 +295,7 @@ function ReportBody({ iv }: { iv: Interview }) {
     const fillers = ms.reduce((a, m) => a + m.fillerTotal, 0);
     return {
       fillers,
-      perMin: lengthSum > 0 ? Math.round((fillers / (lengthSum / 60000)) * 10) / 10 : null,
+      perMin: lengthSum > 0 ? Math.round((fillers / Math.max(lengthSum / 60000, 0.25 * ms.length)) * 10) / 10 : null,
       fillerFlags: ms.filter((m) => m.fillerFlag).length,
       avgLen: avg(ms.map((m) => m.answerLengthMs)),
       lenFlags: ms.filter((m) => m.answerLengthFlag).length,
@@ -335,7 +353,7 @@ function ReportBody({ iv }: { iv: Interview }) {
         <div className="mt-4 space-y-6">
           {[...groups.entries()].map(([q, turns]) => (
             <div key={q} className="space-y-3">
-              <p className="text-sm font-medium uppercase tracking-wider text-faint">Question {q}</p>
+              <h3 className="text-sm font-medium uppercase tracking-wider text-faint">Question {q}</h3>
               {turns.map((t) => (
                 <AnswerCard key={t.index} iv={iv} turn={t} fb={byIndex.get(t.index)!} />
               ))}
@@ -344,7 +362,7 @@ function ReportBody({ iv }: { iv: Interview }) {
         </div>
       </div>
       <p className="text-xs text-faint">
-        Generated {dateTime(report.generatedAt)} · analyzer {report.promptVersion}. Feedback is AI-generated and meant for practice. Use your judgment.
+        Generated {dateTime(report.generatedAt)}. Feedback is AI-generated and meant for practice. Use your judgment.
       </p>
     </div>
   );
@@ -353,9 +371,9 @@ function ReportBody({ iv }: { iv: Interview }) {
 function Stat({ icon, label, value, sub, flagged }: { icon: ReactNode; label: string; value: string; sub: string; flagged: number }) {
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between text-faint">
-        <span className="flex items-center gap-1.5 text-xs font-medium">
-          {icon} {label}
+      <div className="flex items-center justify-between gap-2 text-faint">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+          <span className="shrink-0">{icon}</span> <span className="truncate">{label}</span>
         </span>
         {flagged > 0 ? <Pill tone="warn">{flagged} flagged</Pill> : <Check className="size-4 text-good" aria-label="No flags" />}
       </div>
@@ -383,16 +401,18 @@ function AnswerCard({ iv, turn, fb }: { iv: Interview; turn: Turn; fb: AnswerFee
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Measure
           label="Filler words"
-          value={`${m.fillerTotal}${m.fillersPerMinute !== null ? ` · ${m.fillersPerMinute}/min` : ''}`}
+          hint="um, uh, like, you know…"
+          value={`${m.fillerTotal}${m.fillersPerMinute !== null ? ` (${m.fillersPerMinute}/min)` : ''}`}
           flag={m.fillerFlag ? `More than ${THRESHOLDS.fillersPerMinute} per minute` : null}
         />
         <Measure
           label="Answer length"
+          hint="first word to Done"
           value={duration(m.answerLengthMs)}
           flag={m.answerLengthFlag === 'short' ? 'Under 30 seconds' : m.answerLengthFlag === 'long' ? 'Over 2 minutes' : null}
         />
-        <Measure label="Rambling" value={m.rambling ? 'Yes' : 'No'} flag={m.rambling ? m.ramblingReason || 'Repeats a point or never reaches a result' : null} />
-        <Measure label="Time to start" value={duration(m.timeToStartMs)} flag={m.timeToStartFlag ? 'Over 10 seconds' : null} />
+        <Measure label="Rambling" hint="repeats or no result" value={m.rambling ? 'Yes' : 'No'} flag={m.rambling ? m.ramblingReason || 'Repeats a point or never reaches a result' : null} />
+        <Measure label="Time to start" hint="silence before first word" value={duration(m.timeToStartMs)} flag={m.timeToStartFlag ? 'Over 10 seconds' : null} />
       </div>
       {m.rambling && m.ramblingQuote && (
         <p className="mt-3 text-sm text-warn">
@@ -421,11 +441,12 @@ function AnswerCard({ iv, turn, fb }: { iv: Interview; turn: Turn; fb: AnswerFee
   );
 }
 
-function Measure({ label, value, flag }: { label: string; value: string; flag: string | null }) {
+function Measure({ label, hint, value, flag }: { label: string; hint: string; value: string; flag: string | null }) {
   return (
     <div className={`rounded-xl border p-3 ${flag ? 'border-warn/40 bg-warn-soft' : 'border-line'}`}>
       <p className="text-[11px] font-medium uppercase tracking-wide text-faint">{label}</p>
-      <p className={`mt-0.5 font-semibold tabular-nums ${flag ? 'text-warn' : ''}`}>{value}</p>
+      <p className="text-[11px] leading-tight text-faint">{hint}</p>
+      <p className={`mt-1 font-semibold tabular-nums ${flag ? 'text-warn' : ''}`}>{value}</p>
       {flag && (
         <p className="mt-0.5 flex items-start gap-1 text-xs text-warn">
           <Flag className="mt-0.5 size-3 shrink-0" /> {flag}
@@ -474,7 +495,7 @@ function FullTranscript({ iv }: { iv: Interview }) {
           </div>
           {t.answer ? (
             <div className="flex gap-3">
-              <span className="mt-0.5 w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-accent-2">You</span>
+              <span className="mt-4 w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-accent-2">You</span>
               <div className="min-w-0 flex-1 space-y-2">
                 <HighlightedText text={t.answer.transcript || t.answer.browserTranscript} />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">

@@ -63,7 +63,7 @@ export default async (req: Request, _context: Context) => {
 };
 
 // ======================================================================= helpers
-const STALE_MS = 20 * 60_000;
+const STALE_MS = 10 * 60_000;
 const CLOSING = 'Thank you, that is all the questions I have for you today. Your feedback report will be ready in a moment.';
 
 async function quotaFor(user: StoredUser): Promise<Quota> {
@@ -289,9 +289,10 @@ route('POST', '/api/interviews/:id/next', async (req, p) => {
     if (body.endAfter === true) {
       iv.status = 'ended_early';
       iv.endedAt = now;
-      await db.saveInterview(iv);
-      return json({ turn: null, status: iv.status });
     }
+    // Save the answer before calling the AI, so it survives an AI failure.
+    await db.saveInterview(iv);
+    if (iv.status !== 'in_progress') return json({ turn: null, status: iv.status });
   }
 
   const base = { interviewId: iv.id, plannedQuestions: iv.plannedQuestions, targetRole: iv.targetRole, history: exchanges(iv) };
@@ -321,15 +322,20 @@ route('POST', '/api/interviews/:id/next', async (req, p) => {
     }
   }
 
-  const turn: Turn = { ...next, index: iv.turns.length, askedAt: new Date().toISOString() };
-  iv.turns.push(turn);
-  iv.lastActivityAt = turn.askedAt;
+  // The AI call takes seconds; the user may have ended the interview meanwhile,
+  // or a retried request may already have added this turn. Re-read before writing.
+  const fresh = (await db.getInterview(iv.id)) ?? iv;
+  if (fresh.status !== 'in_progress') return json({ turn: null, status: fresh.status });
+  if (fresh.turns.length !== iv.turns.length) return json({ turn: fresh.turns.at(-1) ?? null, status: fresh.status });
+  const turn: Turn = { ...next, index: fresh.turns.length, askedAt: new Date().toISOString() };
+  fresh.turns.push(turn);
+  fresh.lastActivityAt = turn.askedAt;
   if (turn.kind === 'closing') {
-    iv.status = 'completed';
-    iv.endedAt = turn.askedAt;
+    fresh.status = 'completed';
+    fresh.endedAt = turn.askedAt;
   }
-  await db.saveInterview(iv);
-  return json({ turn, status: iv.status });
+  await db.saveInterview(fresh);
+  return json({ turn, status: fresh.status });
 });
 
 /** Save one answer's audio and produce the saved transcript. */
@@ -338,6 +344,7 @@ route('POST', '/api/interviews/:id/turns/:turn/audio', async (req, p) => {
   const iv = await loadFor(user, p.id, { ownerOnly: true });
   const turnIndex = Number(p.turn);
   if (!Number.isInteger(turnIndex) || !iv.turns[turnIndex]) throw new HttpError(404, 'Turn not found.', 'not_found');
+  if (iv.report || iv.status === 'failed') throw new HttpError(409, 'This interview is already closed.', 'closed');
   let form: FormData;
   try {
     form = await req.formData();
@@ -388,6 +395,11 @@ route('POST', '/api/interviews/:id/fail', async (req, p) => {
   const iv = await loadFor(user, p.id, { ownerOnly: true });
   const body = await readJson(req);
   if (iv.status === 'in_progress') {
+    // Only the server's own log can mark an interview failed: the last AI call must
+    // have errored recently. Otherwise a client could dodge the daily cap.
+    const lastLog = (await db.listLogs(iv.id)).at(-1);
+    const recent = lastLog && Date.now() - new Date(lastLog.at).getTime() < 5 * 60_000;
+    if (!lastLog?.error || !recent) throw new HttpError(409, 'No AI failure was recorded for this interview.', 'not_failed');
     iv.status = 'failed';
     iv.failureReason = str(body.reason, 300) || 'The AI service failed twice.';
     iv.endedAt = new Date().toISOString();
@@ -400,6 +412,13 @@ route('POST', '/api/interviews/:id/fail', async (req, p) => {
 // ======================================================================= report
 interface Draft {
   analyses: ai.BlockAnalysis[];
+}
+
+/** F2: the note must quote the transcript. Accept the model's quote only if it really appears there. */
+function quoteIsReal(quote: string, transcript: string) {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const q = norm(quote);
+  return q.length > 0 && norm(transcript).includes(q.slice(0, Math.min(q.length, 40)));
 }
 
 function answeredByQuestion(iv: Interview) {
@@ -415,6 +434,7 @@ async function canReport(user: StoredUser, id: string) {
   const iv = await withTranscripts(await loadFor(user, id));
   if (iv.ownerSub !== user.sub && !isStaff(user)) throw new HttpError(404, 'Interview not found.', 'not_found');
   if (iv.status === 'in_progress') throw new HttpError(409, 'The interview is still in progress.', 'in_progress');
+  if (iv.status === 'failed') throw new HttpError(409, 'Failed interviews don’t get a report.', 'failed');
   return iv;
 }
 
@@ -456,7 +476,7 @@ route('POST', '/api/interviews/:id/report/finalize', async (req, p) => {
       const a = drafts[q].analyses.find((x) => x.answer_id === t.index);
       const text = answerText(t);
       const ctx = a ? { like: a.like_filler, sortOf: a.sort_of_filler, kindOf: a.kind_of_filler } : heuristicContextFillers(text);
-      const quote = a?.quote && text.toLowerCase().includes(a.quote.toLowerCase().slice(0, 25)) ? a.quote : a?.quote || text.split(/\s+/).slice(0, 12).join(' ');
+      const quote = a?.quote && quoteIsReal(a.quote, text) ? a.quote : text.split(/\s+/).slice(0, 14).join(' ');
       answers.push({
         turnIndex: t.index,
         note: a?.note || 'No note could be produced for this answer.',
@@ -498,6 +518,7 @@ route('POST', '/api/interviews/:id/rating', async (req, p) => {
   const iv = await loadFor(user, p.id, { ownerOnly: true });
   const body = await readJson(req);
   const score = num(body.score);
+  if (!iv.report) throw new HttpError(409, 'There is no report to rate yet.', 'no_report');
   if (score === null || !Number.isInteger(score) || score < 1 || score > 5) throw new HttpError(400, 'Choose a rating from 1 to 5.');
   iv.rating = { score, comment: str(body.comment, 2000).trim(), ratedAt: new Date().toISOString() };
   await db.saveInterview(iv);

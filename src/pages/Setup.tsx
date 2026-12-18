@@ -66,14 +66,14 @@ export default function Setup() {
                 <li key={p}>{p}</li>
               ))}
             </ul>
-            <p className="mt-2">Please open this page in the current version of <b>Chrome</b>, <b>Edge</b> or <b>Safari</b> on a laptop or desktop.</p>
+            <p className="mt-2">Please open this page in the current version of <b>Chrome</b>, <b>Edge</b> or <b>Safari</b>. A laptop or desktop works best.</p>
           </Notice>
         </div>
       )}
       {support.ok && support.mobile && (
         <div className="mt-6">
           <Notice tone="accent" title="You’re on a phone" icon={<Info className="size-5" />}>
-            It works, but a laptop with Chrome, Edge or Safari gives the most reliable speech recognition. Keep the screen on during the interview.
+            Phones work, but a laptop with Chrome, Edge or Safari gives the most reliable speech recognition. Keep this page open and the screen on during the interview.
           </Notice>
         </div>
       )}
@@ -91,12 +91,9 @@ export default function Setup() {
           <div className="mt-5 space-y-6">
             <div>
               <p className="text-sm font-medium">Interview type</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex h-10 items-center gap-2 rounded-xl border border-accent/50 bg-accent-soft px-4 text-sm font-medium text-accent">
-                  <Check className="size-4" /> Behavioral
-                </span>
-                <span className="text-sm text-faint">“Tell me about a time…” questions about real past experiences.</span>
-              </div>
+              <p className="mt-1.5 text-[15px]">
+                <b className="font-semibold">Behavioral</b> <span className="text-muted">· “Tell me about a time…” questions about real things you’ve done.</span>
+              </p>
             </div>
 
             <div>
@@ -121,7 +118,7 @@ export default function Setup() {
                     key={r}
                     type="button"
                     onClick={() => setRole(r)}
-                    className={`rounded-full border px-3 py-1 text-xs transition ${role === r ? 'border-accent/50 bg-accent-soft text-accent' : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
+                    className={`min-h-9 rounded-full border px-3 py-1.5 text-xs transition ${role === r ? 'border-accent/50 bg-accent-soft text-accent' : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
                   >
                     {r}
                   </button>
@@ -170,9 +167,12 @@ export default function Setup() {
               <Tip>Answer out loud. There’s no typing.</Tip>
               <Tip>Take your time. Pauses never end your turn.</Tip>
               <Tip>
-                Click <b className="text-fg">Done answering</b> when you’re finished (max 3 minutes per answer).
+                Click <b className="text-fg">Done answering</b> when you’re finished. Aim for 30 seconds to 2 minutes per answer (the limit is 3).
               </Tip>
               <Tip>Feedback comes after the interview, not during it.</Tip>
+              <Tip>
+                Good answers tell a short story: the situation, what <i>you</i> did, and the result (a number if you can).
+              </Tip>
             </ul>
             <Button size="lg" className="mt-6 w-full" disabled={!canStart} loading={starting} onClick={start} data-testid="start-interview">
               <Mic className="size-5" /> Start interview
@@ -194,7 +194,7 @@ export default function Setup() {
 }
 
 function QuotaBadge({ quota }: { quota: NonNullable<ReturnType<typeof useSession>['me']>['quota'] }) {
-  if (quota.limit === null) return <Pill tone="accent">Team account · no daily limit</Pill>;
+  if (quota.limit === null) return <Pill tone="accent" className="self-start">Team account · no daily limit</Pill>;
   const left = quota.remaining ?? 0;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-2.5" data-testid="quota">
@@ -261,6 +261,18 @@ function MicCheck({ onPass, disabled }: { onPass: (ok: boolean) => void; disable
   const [heard, setHeard] = useState('');
   const [level, setLevel] = useState(0);
   const [voiceMs, setVoiceMs] = useState(0);
+  const [quiet, setQuiet] = useState(false);
+
+  // After 8 seconds with nothing heard, say so instead of waiting silently.
+  useEffect(() => {
+    setQuiet(false);
+    if (state !== 'listening') return;
+    const t = setTimeout(() => setQuiet(true), 8000);
+    return () => clearTimeout(t);
+  }, [state]);
+  useEffect(() => {
+    if (heard || voiceMs > 300) setQuiet(false);
+  }, [heard, voiceMs]);
   const streamRef = useRef<MediaStream | null>(null);
   const meterRef = useRef<LevelMeter | null>(null);
   const recRef = useRef<LiveRecognizer | null>(null);
@@ -296,7 +308,7 @@ function MicCheck({ onPass, disabled }: { onPass: (ok: boolean) => void; disable
   // Pass when we've clearly heard speech: either the recognizer produced words,
   // or sustained voice level (in case the speech service is slow).
   useEffect(() => {
-    if (state === 'listening' && (heard.split(/\s+/).filter(Boolean).length >= 2 || voiceMs > 1200)) {
+    if (state === 'listening' && (heard.split(/\s+/).filter(Boolean).length >= 2 || voiceMs > 2000)) {
       setState('passed');
       onPass(true);
       setTimeout(() => {
@@ -344,7 +356,9 @@ function MicCheck({ onPass, disabled }: { onPass: (ok: boolean) => void; disable
       <div className="mt-5">
         {state === 'idle' && (
           <div>
-            <p className="text-sm text-muted">We’ll make sure your voice is being picked up. Your browser will ask for microphone access. Choose <b className="text-fg">Allow</b>.</p>
+            <p className="text-sm text-muted">
+              Click the button, choose <b className="text-fg">Allow</b> when your browser asks, then say <span className="font-medium text-fg">“I’m ready for my interview.”</span>
+            </p>
             <Button className="mt-4 w-full" variant="secondary" onClick={begin} disabled={disabled} data-testid="mic-test">
               <Mic className="size-4" /> Test my microphone
             </Button>
@@ -379,8 +393,13 @@ function MicCheck({ onPass, disabled }: { onPass: (ok: boolean) => void; disable
             <div className="mt-3 min-h-11 rounded-lg bg-surface-2 px-3 py-2.5 text-sm" aria-live="polite">
               {heard ? <span>“{heard}”</span> : <span className="text-faint">{state === 'listening' ? 'Listening…' : ''}</span>}
             </div>
+            {state === 'listening' && quiet && (
+              <p className="mt-3 text-sm text-warn" role="status">
+                We can’t hear you yet. Check that your microphone isn’t muted, or choose a different input in your computer’s sound settings.
+              </p>
+            )}
             {state === 'passed' && (
-              <button className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg" onClick={begin}>
+              <button className="-ml-2 mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs text-muted hover:text-fg" onClick={begin}>
                 <RotateCcw className="size-3.5" /> Test again
               </button>
             )}

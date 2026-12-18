@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { MAX_ANSWER_MS, WARN_ANSWER_MS, type Interview, type Turn } from '../../shared/types';
 import { Button, ButtonLink, Card, Dialog, Notice, PageLoader, Toggle } from '../components/ui';
 import { InterviewerPortrait, Waves } from '../components/visuals';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, beaconEnd } from '../lib/api';
 import { clock } from '../lib/format';
 import { useToast } from '../lib/toast';
 import { LevelMeter, MicError, openMic, SpeechOnsetDetector, stopStream } from '../voice/mic';
@@ -35,6 +35,9 @@ export default function InterviewPage() {
   const [failMsg, setFailMsg] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const [retrying, setRetrying] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [failKind, setFailKind] = useState<'ai_saved' | 'ai_unsaved' | 'other'>('other');
+  const [answeredAny, setAnsweredAny] = useState(false);
 
   const stream = useRef<MediaStream | null>(null);
   const meter = useRef<LevelMeter | null>(null);
@@ -69,6 +72,7 @@ export default function InterviewPage() {
       if (!detail.viewerIsOwner) return void (!cancelled && setPhase('notFound'));
       if (iv.status !== 'in_progress') return void navigate(`/interviews/${id}`, { replace: true });
       setInterview(iv);
+      setAnsweredAny(iv.turns.some((t) => t.answer));
       if (!checkSupport().ok) {
         setMicErr(new MicError('missing', 'This browser can’t run voice interviews. Use current Chrome, Edge or Safari.'));
         return void setPhase('micError');
@@ -76,6 +80,15 @@ export default function InterviewPage() {
       try {
         stream.current = await openMic();
         meter.current = new LevelMeter(stream.current);
+        meter.current.resume();
+        // The mic can disappear mid-interview (unplugged, taken by another app, phone call).
+        stream.current.getAudioTracks()[0]?.addEventListener('ended', () => {
+          if (cancelled || ['closing', 'saving', 'failed'].includes(phaseRef.current)) return;
+          recognizer.current?.abort();
+          recorder.current.discard();
+          setMicErr(new MicError('missing', 'The microphone stopped working.'));
+          setPhase('micError');
+        });
       } catch (e) {
         if (cancelled) return;
         setMicErr(e instanceof MicError ? e : new MicError('unknown', 'The microphone could not be started.'));
@@ -95,10 +108,17 @@ export default function InterviewPage() {
     })();
     const on = () => setOnline(true);
     const off = () => setOnline(false);
+    // Audio contexts may start suspended outside a click (iOS) or after a screen lock.
+    const wake = () => meter.current?.resume();
+    const vis = () => document.visibilityState === 'visible' && wake();
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
+    window.addEventListener('pointerdown', wake);
+    document.addEventListener('visibilitychange', vis);
     return () => {
       cancelled = true;
+      window.removeEventListener('pointerdown', wake);
+      document.removeEventListener('visibilitychange', vis);
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
       cancelSpeech();
@@ -185,14 +205,21 @@ export default function InterviewPage() {
     setPhase('listening');
   }
 
-  /** Calls the interviewer, retrying once (spec). A second failure saves the interview as failed. */
+  /**
+   * Calls the interviewer. An AI error is retried once (spec); a second AI error saves the
+   * interview as failed. Losing the connection is not an AI error: we wait for it to come
+   * back and try again, so a brief network blip never fails the interview.
+   */
   async function requestNext(iv: Interview, body: Record<string, unknown> | null): Promise<void> {
     setPhase('thinking');
     const payload = body ?? {};
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    let aiErrors = 0;
+    let netErrors = 0;
+    for (;;) {
       try {
         const res = await api.next(iv.id, payload);
-        if (res.status === 'ended_early') return void goToReport();
+        if (body?.answer) setAnsweredAny(true);
+        if (res.status === 'ended_early' || res.status === 'failed') return void goToReport();
         if (!res.turn) return void goToReport();
         if (res.turn.kind === 'closing') {
           setTurn(res.turn);
@@ -204,20 +231,31 @@ export default function InterviewPage() {
       } catch (e) {
         if (e instanceof ApiError && e.code === 'empty_answer') return void setPhase('repeat');
         if (e instanceof ApiError && e.code === 'not_in_progress') return void goToReport();
-        if (attempt === 1) {
+        if (e instanceof ApiError && e.status === 0 && netErrors < 8) {
+          netErrors++;
+          setReconnecting(true);
+          await waitForConnection();
+          setReconnecting(false);
+          continue;
+        }
+        const isAi = e instanceof ApiError && e.status >= 500;
+        if (isAi && aiErrors === 0) {
+          aiErrors++;
           setRetrying(true);
           await new Promise((r) => setTimeout(r, 1200));
           setRetrying(false);
           continue;
         }
-        const msg = e instanceof Error ? e.message : 'The AI service failed.';
-        try {
-          await api.fail(iv.id, msg);
-        } catch {
-          /* best effort */
+        const msg = e instanceof Error ? e.message : 'Something went wrong.';
+        if (isAi) {
+          const saved = await api.fail(iv.id, msg).then(() => true, () => false);
+          setFailKind(saved ? 'ai_saved' : 'ai_unsaved');
+        } else {
+          setFailKind('other');
         }
         setFailMsg(msg);
         setPhase('failed');
+        return;
       }
     }
   }
@@ -239,11 +277,13 @@ export default function InterviewPage() {
     const hasAudio = blob.size > 1000;
 
     const upload = async () => {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 4; i++) {
         try {
           return await api.uploadAudio(interview.id, t.index, blob, text, durationMs);
-        } catch {
-          await new Promise((r) => setTimeout(r, 800));
+        } catch (e) {
+          if (e instanceof ApiError && e.status > 0 && e.status < 500) return null;
+          if (e instanceof ApiError && e.status === 0) await waitForConnection();
+          else await new Promise((r) => setTimeout(r, 800));
         }
       }
       return null;
@@ -307,18 +347,25 @@ export default function InterviewPage() {
     else if (interview) void requestNext(interview, null);
   }
 
-  // Keyboard: Space = Done answering (when not typing in a control).
+  // Tab closed or navigated away mid-interview: tell the server right away so it shows
+  // as ended early (answers already given are saved). Reloading asks first (beforeunload).
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || phaseRef.current !== 'listening') return;
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA') return;
-      e.preventDefault();
-      void finishAnswer('done');
+    const h = (e: PageTransitionEvent) => {
+      if (e.persisted) return;
+      if (['thinking', 'speaking', 'listening', 'repeat', 'ready'].includes(phaseRef.current) && turnRef.current) beaconEnd(id);
     };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  });
+    window.addEventListener('pagehide', h);
+    return () => window.removeEventListener('pagehide', h);
+  }, [id]);
+
+  // Keep a phone's screen on during the interview.
+  useEffect(() => {
+    if (!['thinking', 'speaking', 'listening', 'saving', 'closing'].includes(phase)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+    nav.wakeLock?.request('screen').then((l) => (lock = l), () => {});
+    return () => void lock?.release().catch(() => {});
+  }, [phase === 'listening' || phase === 'speaking' || phase === 'thinking']); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------ render
   if (phase === 'notFound') return <NotFound title="Interview not found" body="This interview doesn’t exist or isn’t yours." />;
@@ -353,12 +400,23 @@ export default function InterviewPage() {
       <section className="mx-auto max-w-lg px-4 py-16">
         <Notice tone="bad" title="The interview couldn’t continue" icon={<AlertTriangle className="size-5" />}>
           <p>{failMsg || 'The AI service failed twice in a row.'}</p>
-          <p className="mt-2">
-            We saved this interview as <b>failed</b> with everything captured so far. It does <b>not</b> count toward your daily limit.
-          </p>
+          {failKind === 'ai_saved' ? (
+            <p className="mt-2">
+              We tried again and it failed a second time, so we saved this interview as <b>failed</b> with your answers so far. It does <b>not</b> count toward your daily limit.
+            </p>
+          ) : failKind === 'ai_unsaved' ? (
+            <p className="mt-2">We couldn’t reach the server to record the failure. Your answers so far are saved, and the interview will show in History as ended early.</p>
+          ) : (
+            <p className="mt-2">Your answers so far are saved. Reload the page to pick up where you left off.</p>
+          )}
         </Notice>
         <div className="mt-6 flex flex-wrap gap-3">
-          <ButtonLink to="/setup">Start a new interview</ButtonLink>
+          {failKind === 'other' && (
+            <Button onClick={() => window.location.reload()}>
+              <RotateCcw className="size-4" /> Reload
+            </Button>
+          )}
+          <ButtonLink to="/setup" variant={failKind === 'other' ? 'secondary' : 'primary'}>Start a new interview</ButtonLink>
           <ButtonLink to="/history" variant="secondary">Go to History</ButtonLink>
         </div>
       </section>
@@ -372,7 +430,7 @@ export default function InterviewPage() {
   const statusLine: Record<Phase, string> = {
     loading: '',
     ready: 'Ready when you are',
-    thinking: retrying ? 'Taking longer than usual… trying again' : 'Interviewer is thinking…',
+    thinking: reconnecting ? 'Connection lost. Waiting to reconnect…' : retrying ? 'Taking longer than usual… trying again' : 'Interviewer is thinking…',
     speaking: 'Interviewer is speaking',
     listening: 'Your turn: answer out loud',
     saving: 'Saving your interview…',
@@ -384,7 +442,8 @@ export default function InterviewPage() {
   };
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-36 pt-6 sm:px-6 sm:pt-10 md:pb-12">
+    <section className="mx-auto max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pt-10 md:pb-12">
+      <h1 className="sr-only">Interview, question {qNum} of {interview.plannedQuestions}</h1>
       {!online && (
         <div className="mb-4">
           <Notice tone="warn" title="You’re offline" icon={<WifiOff className="size-5" />}>
@@ -413,14 +472,15 @@ export default function InterviewPage() {
           </div>
           <span className="text-sm font-medium tabular-nums">
             Question {qNum} of {interview.plannedQuestions}
+            {turn?.kind === 'followup' && <span className="font-normal text-muted"> · follow-up</span>}
           </span>
         </div>
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[280px_1fr] lg:grid-cols-[320px_1fr]">
         {/* Who is talking */}
-        <Card className="flex flex-row items-center gap-4 p-4 md:flex-col md:items-stretch md:p-5">
-          <InterviewerPortrait speaking={interviewerTalking} className="aspect-square w-24 shrink-0 md:w-full" />
+        <Card className="flex flex-row items-center gap-3 p-3 sm:gap-4 sm:p-4 md:flex-col md:items-stretch md:p-5">
+          <InterviewerPortrait speaking={interviewerTalking} className="aspect-square w-16 shrink-0 sm:w-24 md:w-full" />
           <div className="min-w-0 flex-1 space-y-2.5 md:mt-1">
             <TalkerRow label="Interviewer" active={interviewerTalking}>
               <Waves active={interviewerTalking} synthetic bars={14} />
@@ -433,7 +493,8 @@ export default function InterviewPage() {
 
         <div className="flex min-w-0 flex-col gap-4">
           {/* Status */}
-          <div className="flex items-center gap-2.5 text-sm font-medium" aria-live="polite" data-testid="phase">
+          <div className="flex items-center gap-2.5 text-sm font-medium">
+            <span className="flex items-center gap-2.5" role="status" aria-live="polite" data-testid="phase">
             {phase === 'thinking' || phase === 'saving' ? (
               <Loader2 className="size-4 animate-spin text-accent" />
             ) : phase === 'listening' ? (
@@ -445,6 +506,7 @@ export default function InterviewPage() {
               <Volume2 className="size-4 text-accent" />
             )}
             <span>{statusLine[phase]}</span>
+            </span>
             {phase === 'listening' && (
               <span className={`ml-auto tabular-nums ${remaining < MAX_ANSWER_MS - WARN_ANSWER_MS ? 'font-semibold text-warn' : 'text-muted'}`} data-testid="answer-timer">
                 {clock(elapsed)} / 3:00
@@ -458,9 +520,9 @@ export default function InterviewPage() {
               <p className="text-xs font-medium uppercase tracking-wider text-faint">
                 {turn?.kind === 'followup' ? 'Follow-up' : turn?.kind === 'closing' ? 'Closing' : 'Question'}
               </p>
-              {turn && phase !== 'speaking' && phase !== 'closing' && turn.kind !== 'closing' && (
+              {turn && (phase === 'ready' || phase === 'repeat') && turn.kind !== 'closing' && (
                 <button
-                  className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
+                  className="-my-2 ml-auto inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs text-muted hover:bg-surface-2 hover:text-fg"
                   onClick={() => {
                     unlockTts();
                     void speak(turn.text);
@@ -477,7 +539,7 @@ export default function InterviewPage() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="mt-2 text-xl leading-snug sm:text-2xl"
+                className="mt-2 text-xl leading-snug tracking-tight sm:text-[1.7rem] sm:leading-[1.3]"
                 data-testid="question"
               >
                 {turn ? turn.text : phase === 'thinking' ? <span className="text-faint">The interviewer is preparing the first question…</span> : <span className="text-faint">Press Begin to hear the first question.</span>}
@@ -489,7 +551,7 @@ export default function InterviewPage() {
           <Card className="p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">Your live transcript</p>
-              <Toggle checked={showTranscript} onChange={setShowTranscript} label="Show" />
+              <Toggle checked={showTranscript} onChange={setShowTranscript} label="Show" ariaLabel="Show live transcript" />
             </div>
             {showTranscript ? (
               <div className="mt-3 max-h-48 min-h-20 overflow-y-auto text-[15px] leading-relaxed" data-testid="live-transcript" aria-live="off">
@@ -513,24 +575,24 @@ export default function InterviewPage() {
           )}
 
           {/* Controls */}
-          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
-            <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
               {phase === 'ready' ? (
-                <Button size="lg" className="flex-1 sm:max-w-xs" onClick={begin} data-testid="begin">
+                <Button size="lg" className="min-w-0 flex-1 sm:max-w-xs" onClick={begin} data-testid="begin">
                   <Play className="size-5" /> {turn ? 'Resume interview' : 'Begin interview'}
                 </Button>
               ) : phase === 'repeat' ? (
-                <Button size="lg" className="flex-1 sm:max-w-xs" onClick={startListening} data-testid="answer-again">
+                <Button size="lg" className="min-w-0 flex-1 sm:max-w-xs" onClick={startListening} data-testid="answer-again">
                   <Mic className="size-5" /> Answer again
                 </Button>
               ) : phase === 'speaking' ? (
-                <Button size="lg" variant="secondary" className="flex-1 sm:max-w-xs" onClick={startListening} data-testid="skip-to-answer">
+                <Button size="lg" variant="secondary" className="min-w-0 flex-1 sm:max-w-xs" onClick={startListening} data-testid="skip-to-answer">
                   <Mic className="size-5" /> Start answering now
                 </Button>
               ) : (
                 <Button
                   size="lg"
-                  className="flex-1 sm:max-w-xs"
+                  className="min-w-0 flex-1 sm:max-w-xs"
                   disabled={phase !== 'listening'}
                   onClick={() => void finishAnswer('done')}
                   data-testid="done-answering"
@@ -542,15 +604,15 @@ export default function InterviewPage() {
                 size="lg"
                 variant="secondary"
                 onClick={() => setConfirmEnd(true)}
-                disabled={phase === 'saving' || phase === 'closing'}
+                disabled={phase === 'saving' || phase === 'closing' || (phase === 'thinking' && reconnecting)}
                 data-testid="end-interview"
               >
-                <Square className="size-4" /> End interview
+                <Square className="size-4" /> End<span className="hidden sm:inline"> interview</span>
               </Button>
-              <p className="text-center text-xs text-faint sm:ml-3 sm:text-left">
+              <p className="w-full text-center text-xs text-faint max-sm:hidden sm:ml-3 sm:w-auto sm:flex-1 sm:text-left">
                 {phase === 'listening' ? (
                   <>
-                    Pausing never ends your turn. This button does. <span className="hidden lg:inline">(or press Space)</span>
+                    Pausing won’t end your answer. Click <b className="font-medium text-muted">Done answering</b> when you’re finished.
                   </>
                 ) : (
                   'Feedback comes after the interview.'
@@ -576,7 +638,7 @@ export default function InterviewPage() {
           </>
         }
       >
-        {interview.turns.some((t) => t.answer) || phase === 'listening'
+        {answeredAny || phase === 'listening'
           ? 'You’ll get a report on the answers you’ve given so far. If you’re mid-answer, what you’ve said is included.'
           : 'You haven’t answered anything yet, so there won’t be anything to report on.'}
       </Dialog>
@@ -591,4 +653,13 @@ function TalkerRow({ label, active, children }: { label: string; active: boolean
       {children}
     </div>
   );
+}
+
+/** Resolves once the browser is online again (then gives the network a moment). */
+function waitForConnection() {
+  return new Promise<void>((resolve) => {
+    const done = () => setTimeout(resolve, 1000);
+    if (navigator.onLine) return void setTimeout(resolve, 2500);
+    window.addEventListener('online', done, { once: true });
+  });
 }

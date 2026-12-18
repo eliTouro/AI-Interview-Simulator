@@ -19,7 +19,7 @@ export function Logo({ className = '' }: { className?: string }) {
         </g>
       </svg>
       <span>
-        Interview<span className="text-faint">Practice</span>
+        Interview<span className="text-muted">Practice</span>
       </span>
     </span>
   );

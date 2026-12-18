@@ -9,13 +9,13 @@
 [data-theme='light'] {
   --bg: #f6f6f9;
   --bg-elev: #ffffff;
-  --surface: rgba(255, 255, 255, 0.85);
+  --surface: #ffffff;
   --surface-2: #f0f0f5;
   --line: #e3e3ec;
   --line-strong: #cfd0dc;
   --fg: #12131a;
   --fg-muted: #565b6c;
-  --fg-faint: #858a9b;
+  --fg-faint: #6b7083;
   --accent: #5b4bff;
   --accent-2: #0f9f90;
   --accent-fg: #ffffff;
@@ -107,10 +107,11 @@ body::before {
   background: var(--accent-soft);
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 8px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .serif {

@@ -98,7 +98,7 @@ export async function interviewerTurn(opts: {
   return logged(opts.interviewId, step, model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(TurnSchema, 'interviewer_turn') },
-      { timeout: 9_000 },
+      { timeout: 8_000 },
     );
     const text = res.choices[0]?.message.parsed?.text?.trim();
     if (!text) throw new HttpError(502, 'The AI service returned an empty question.', 'ai_error');
@@ -125,7 +125,7 @@ export async function decideAfterFollowup(opts: {
   return logged(opts.interviewId, 'follow-up', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(DecisionSchema, 'interviewer_decision') },
-      { timeout: 9_000 },
+      { timeout: 8_000 },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p) throw new HttpError(502, 'The AI service returned an empty reply.', 'ai_error');
@@ -152,7 +152,7 @@ export async function transcribe(opts: { interviewId: string; turnIndex: number;
       response_format: 'json',
       ...(model === 'gpt-transcribe' ? { languages: ['en'], keywords: ['um', 'uh', 'like', 'you know'] } : { language: 'en' }),
     };
-    const res = await openai().audio.transcriptions.create(params, { timeout: 25_000 });
+    const res = await openai().audio.transcriptions.create(params, { timeout: 20_000 });
     return { output: (res.text || '').trim(), costUsd: cost };
   });
 }
@@ -193,7 +193,7 @@ export async function analyzeBlock(opts: {
   return logged(opts.interviewId, 'report', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(BlockSchema, 'answer_notes') },
-      { timeout: 40_000 },
+      { timeout: 25_000 },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p) throw new HttpError(502, 'The analyzer returned an empty result.', 'ai_error');
@@ -216,7 +216,7 @@ export async function topFixes(opts: { interviewId: string; digest: string; vali
   return logged(opts.interviewId, 'report', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(FixesSchema, 'top_fixes') },
-      { timeout: 40_000 },
+      { timeout: 25_000 },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p || p.fixes.length < 3) throw new HttpError(502, 'The analyzer did not return three fixes.', 'ai_error');

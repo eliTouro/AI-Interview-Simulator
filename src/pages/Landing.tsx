@@ -43,6 +43,7 @@ export function Landing() {
               <div className="flex flex-col gap-3">
                 <GoogleSignIn />
                 <p className="text-sm text-faint">Free for practice · up to 3 interviews a day · about 10 minutes each</p>
+                <p className="text-xs text-faint">A class project. Your recordings are saved, and the project team and course instructor can review them.</p>
               </div>
             )}
           </div>

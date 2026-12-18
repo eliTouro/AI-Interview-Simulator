@@ -26,7 +26,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={push}>
       {children}
       <div
-        className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:bottom-auto sm:top-4 sm:items-end"
+        className="no-print pointer-events-none fixed inset-x-0 top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] z-[60] flex flex-col items-center gap-2 p-3 sm:top-16 sm:items-end sm:p-4"
         aria-live="polite"
         role="status"
       >

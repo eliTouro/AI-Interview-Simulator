@@ -23,7 +23,7 @@ export function Welcome() {
         <NoticeRow icon={<FileAudio className="size-5" />} title="Your voice and transcript are recorded and saved.">
           Each answer’s audio and its transcript are stored with your interview so you can review them in History.
         </NoticeRow>
-        <NoticeRow icon={<Users className="size-5" />} title="The team and the instructor can read and hear them.">
+        <NoticeRow icon={<Users className="size-5" />} title="The Interview Practice project team and the course instructor can read and hear them.">
           They use interviews to improve the product. Recordings go only to the AI services that process them and are not shared or used for anything else.
         </NoticeRow>
         <NoticeRow icon={<Trash2 className="size-5" />} title="Deleting an interview removes it from your History, but the team keeps its copy.">
@@ -39,7 +39,7 @@ export function Welcome() {
           onChange={(e) => setChecked(e.target.checked)}
           data-testid="notice-checkbox"
         />
-        <span>I understand that my voice and transcripts are recorded, saved, and can be reviewed by the team and the instructor.</span>
+        <span>I understand that my voice and transcripts are recorded, saved, and can be reviewed by the project team and the course instructor.</span>
       </label>
 
       <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center">

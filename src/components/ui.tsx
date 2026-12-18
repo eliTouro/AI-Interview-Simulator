@@ -9,7 +9,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-[background,color,border,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 select-none whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-[background,color,border,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:border disabled:border-line disabled:bg-surface-2 disabled:text-faint disabled:shadow-none select-none whitespace-nowrap';
 const variants: Record<Variant, string> = {
   primary:
     'bg-accent text-accent-fg shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110 hover:shadow-[0_10px_30px_-10px_var(--accent)]',
@@ -86,21 +86,22 @@ export function Pill({ children, tone = 'neutral', className = '' }: { children:
     bad: 'bg-bad-soft text-bad',
     accent: 'bg-accent-soft text-accent',
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${t} ${className}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${t} ${className}`}>{children}</span>;
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ checked, onChange, label, ariaLabel }: { checked: boolean; onChange: (v: boolean) => void; label: string; ariaLabel?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
       onClick={() => onChange(!checked)}
       className="inline-flex items-center gap-2 rounded-full text-sm text-muted hover:text-fg"
     >
       <span>{label}</span>
-      <span className={`relative h-6 w-10 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line-strong'}`}>
-        <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4.5' : 'translate-x-0.5'}`} />
+      <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-faint/50'}`}>
+        <span className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-[translate] duration-150 ${checked ? 'translate-x-4' : 'translate-x-0'}`} />
       </span>
     </button>
   );
@@ -124,7 +125,25 @@ export function Dialog({
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const t = setTimeout(() => ref.current?.querySelector<HTMLElement>('[data-autofocus], button')?.focus(), 30);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      if (e.key !== 'Tab' || !ref.current) return;
+      // Keep focus inside the dialog.
+      const items = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input, textarea, [tabindex]:not([tabindex="-1"])')];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!ref.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => {
       clearTimeout(t);
@@ -142,6 +161,7 @@ export function Dialog({
             role="dialog"
             aria-modal="true"
             aria-labelledby="dialog-title"
+            aria-describedby="dialog-body"
             initial={{ y: 20, scale: 0.98 }}
             animate={{ y: 0, scale: 1 }}
             exit={{ y: 10, scale: 0.98 }}
@@ -150,7 +170,7 @@ export function Dialog({
             <h2 id="dialog-title" className="text-lg font-semibold">
               {title}
             </h2>
-            <div className="mt-2 text-[15px] text-muted">{children}</div>
+            <div id="dialog-body" className="mt-2 text-[15px] text-muted">{children}</div>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{actions}</div>
           </motion.div>
         </motion.div>

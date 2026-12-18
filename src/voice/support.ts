@@ -14,6 +14,8 @@ export function browserName(): BrowserName {
 }
 
 export const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+/** Every browser on iPhone/iPad runs on Safari's engine, with Safari's microphone rules. */
+export const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 type SRConstructor = new () => SpeechRecognitionLike;
 export interface SpeechRecognitionLike extends EventTarget {
@@ -56,27 +58,41 @@ export function checkSupport(): Support {
   if (!('speechSynthesis' in window)) problems.push('This browser cannot speak the questions aloud.');
   if (browser === 'firefox') problems.unshift('Firefox does not support speech recognition.');
   if (browser === 'brave') problems.unshift('Brave blocks the speech recognition service this app uses.');
+  if (isIOS() && problems.length && browser !== 'safari') problems.push('On iPhone and iPad, open this page in Safari.');
   return { ok: problems.length === 0, problems: [...new Set(problems)], browser, mobile: isMobile() };
 }
 
 export function micHelp(browser: BrowserName): string[] {
+  if (isIOS()) {
+    return [
+      'Tap “aA” (or the page icon) in the address bar, then Website Settings → Microphone → Allow.',
+      'If that’s not there: open the Settings app → your browser (e.g. Safari) → Microphone → Allow.',
+      'Then tap Try again below.',
+    ];
+  }
+  if (isMobile()) {
+    return [
+      'Tap the icon at the left of the address bar → Permissions → Microphone → Allow.',
+      'If it’s still blocked: Android Settings → Apps → your browser → Permissions → Microphone.',
+      'Then tap Try again below.',
+    ];
+  }
   switch (browser) {
     case 'safari':
       return [
         'In the menu bar choose Safari → Settings for This Website (or Settings → Websites → Microphone).',
-        'Set Microphone to “Allow”, then reload this page.',
-        'On iPhone: Settings → Safari → Microphone → Allow.',
+        'Set Microphone to “Allow”, then click Try again below (or reload the page).',
       ];
     case 'edge':
       return [
         'Click the lock icon at the left of the address bar.',
-        'Set Microphone to “Allow”, then reload this page.',
+        'Set Microphone to “Allow”, then click Try again below (or reload the page).',
         'If it’s still blocked, check Windows Settings → Privacy → Microphone.',
       ];
     default:
       return [
         'Click the icon at the left of the address bar (a lock or sliders).',
-        'Turn Microphone on (or choose “Allow”), then reload this page.',
+        'Turn Microphone on (or choose “Allow”), then click Try again below (or reload the page).',
         'On a Mac, also check System Settings → Privacy & Security → Microphone for your browser.',
       ];
   }

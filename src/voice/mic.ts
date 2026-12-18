@@ -50,7 +50,8 @@ export class LevelMeter {
   }
 
   resume() {
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // iOS can also leave a context 'interrupted' (e.g. after a call or screen lock).
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
   }
 
   /** RMS of the current frame, roughly 0 (silence) .. 0.3+ (loud speech). */
