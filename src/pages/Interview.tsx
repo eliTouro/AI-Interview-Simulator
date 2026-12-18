@@ -149,8 +149,15 @@ export default function InterviewPage() {
     const tick = () => {
       const now = performance.now();
       if (meter.current) onset.current.feed(meter.current.rms(), now);
-      const ms = now - listenStart.current;
+      // I6: an answer may run 3 minutes, counted from the first word (like answer length).
+      const firstWord = onset.current.onsetAt ?? (srFirst.current !== null ? srFirst.current - 350 : null);
+      const ms = firstWord !== null ? now - Math.max(firstWord, listenStart.current) : 0;
       setElapsed(ms);
+      // Never wait forever for a first word: the turn also ends 3 minutes after the question.
+      if (firstWord === null && now - listenStart.current >= MAX_ANSWER_MS) {
+        void finishAnswer('time_limit');
+        return;
+      }
       if (ms >= WARN_ANSWER_MS && !warned.current) {
         warned.current = true;
         toast({ kind: 'warn', title: '30 seconds left for this answer', body: 'Start wrapping up. The turn ends automatically at 3:00.' }, 8000);
@@ -242,7 +249,7 @@ export default function InterviewPage() {
         if (isAi && aiErrors === 0) {
           aiErrors++;
           setRetrying(true);
-          await new Promise((r) => setTimeout(r, 1200));
+          await new Promise((r) => setTimeout(r, 400));
           setRetrying(false);
           continue;
         }

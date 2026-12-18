@@ -97,7 +97,7 @@ export function App() {
             <RouteKeyed>
               <Routes>
                 <Route path="/" element={<Public><Landing /></Public>} />
-                <Route path="/help" element={<Public><Help /></Public>} />
+                <Route path="/help" element={<Protected><Help /></Protected>} />
                 <Route path="/setup" element={<Protected><Setup /></Protected>} />
                 <Route path="/interview/:id" element={<Protected focus><InterviewPage /></Protected>} />
                 <Route path="/interviews/:id" element={<Protected><ReportPage /></Protected>} />

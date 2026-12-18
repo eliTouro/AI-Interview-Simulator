@@ -3,8 +3,8 @@ import { THRESHOLDS, type AnswerMeasures, type FillerCounts } from '../../shared
 // Unambiguous fillers are counted with patterns. "like", "sort of" and "kind of" need
 // context ("I like Python" is not a filler), so the analyzer judges those.
 const PATTERNS: Record<'um' | 'uh' | 'you know' | 'I mean' | 'basically', RegExp> = {
-  um: /\b(u+m+|u+h+m+|e+r+m+|hmm+|mm+)\b/gi,
-  uh: /\b(u+h+|e+h+|a+h+|e+r+)\b/gi,
+  um: /\b(u+m+|u+h+m+|e+r+m+)\b/gi,
+  uh: /\b(u+h+|e+r+)\b/gi,
   'you know': /\byou know\b(?!\s+(what|how|where|when|why|who|that|if|the|a|an|it|him|her|them|me|about)\b)/gi,
   'I mean': /\bI mean\b(?!\s+(it|that|this)\b)/gi,
   basically: /\bbasically\b/gi,

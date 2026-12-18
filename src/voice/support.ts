@@ -6,6 +6,7 @@ export function browserName(): BrowserName {
   const ua = navigator.userAgent;
   const nav = navigator as Navigator & { brave?: unknown };
   if (nav.brave) return 'brave';
+  if (/OPR\/|Opera|Vivaldi|SamsungBrowser|YaBrowser|DuckDuckGo/.test(ua)) return 'other';
   if (/Edg\//.test(ua)) return 'edge';
   if (/Firefox\//.test(ua) || /FxiOS/.test(ua)) return 'firefox';
   if (/Chrome\//.test(ua) || /CriOS/.test(ua)) return 'chrome';
@@ -46,6 +47,8 @@ export interface Support {
   problems: string[];
   browser: BrowserName;
   mobile: boolean;
+  /** Set when the browser has the features but isn't one of the supported ones. */
+  warning?: string;
 }
 
 export function checkSupport(): Support {
@@ -59,7 +62,11 @@ export function checkSupport(): Support {
   if (browser === 'firefox') problems.unshift('Firefox does not support speech recognition.');
   if (browser === 'brave') problems.unshift('Brave blocks the speech recognition service this app uses.');
   if (isIOS() && problems.length && browser !== 'safari') problems.push('On iPhone and iPad, open this page in Safari.');
-  return { ok: problems.length === 0, problems: [...new Set(problems)], browser, mobile: isMobile() };
+  const warning =
+    problems.length === 0 && browser === 'other'
+      ? 'This browser isn’t one we support. It may work, but speech recognition is only tested in current Chrome, Edge and Safari.'
+      : undefined;
+  return { ok: problems.length === 0, problems: [...new Set(problems)], browser, mobile: isMobile(), warning };
 }
 
 export function micHelp(browser: BrowserName): string[] {

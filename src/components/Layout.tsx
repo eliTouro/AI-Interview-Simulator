@@ -70,11 +70,16 @@ export function Layout({ children, focus = false }: { children: ReactNode; focus
             </nav>
           )}
           <div className="ml-auto flex items-center gap-1">
-            {!focus && (
-              <NavLink to="/help" className={({ isActive }) => navCls({ isActive }).replace('inline-flex', 'hidden sm:inline-flex')}>
-                <HelpCircle className="size-4" /> How it works
-              </NavLink>
-            )}
+            {!focus &&
+              (me ? (
+                <NavLink to="/help" className={({ isActive }) => navCls({ isActive }).replace('inline-flex', 'hidden sm:inline-flex')}>
+                  <HelpCircle className="size-4" /> How it works
+                </NavLink>
+              ) : (
+                <a href="/#how" className={navCls({ isActive: false }).replace('inline-flex', 'hidden sm:inline-flex')}>
+                  <HelpCircle className="size-4" /> How it works
+                </a>
+              ))}
             <button
               onClick={toggle}
               className="grid size-10 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
@@ -136,9 +141,18 @@ export function Layout({ children, focus = false }: { children: ReactNode; focus
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <p>Interview Practice is for rehearsal. It does not replace a real interviewer.</p>
             <div className="flex gap-4">
-              <Link to="/help" className="hover:text-fg">How it works</Link>
-              <Link to="/help#privacy" className="hover:text-fg">Privacy</Link>
-              <Link to="/help#faq" className="hover:text-fg">FAQ</Link>
+              {me ? (
+                <>
+                  <Link to="/help" className="hover:text-fg">How it works</Link>
+                  <Link to="/help#privacy" className="hover:text-fg">Privacy</Link>
+                  <Link to="/help#faq" className="hover:text-fg">FAQ</Link>
+                </>
+              ) : (
+                <>
+                  <a href="/#how" className="hover:text-fg">How it works</a>
+                  <a href="/#privacy" className="hover:text-fg">Privacy</a>
+                </>
+              )}
             </div>
           </div>
         </footer>

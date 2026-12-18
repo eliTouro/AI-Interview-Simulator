@@ -13,6 +13,9 @@ export const config = {
   analyzerModel: () => env('ANALYZER_MODEL') || 'gpt-5.4-mini',
   transcribeModel: () => env('TRANSCRIBE_MODEL') || 'gpt-transcribe',
   timeZone: () => env('APP_TIME_ZONE') || 'America/New_York',
+  // Netlify stops a synchronous function after this many seconds (10 by default; some
+  // plans allow more). Every AI call gets a timeout that leaves room to log a failure.
+  functionLimitMs: () => Math.max(10, Number(env('FUNCTION_TIMEOUT_SECONDS')) || 10) * 1000,
   // A6: role lists live in env vars, so they change without a code change.
   teamEmails: () => list(env('TEAM_EMAILS')),
   instructorEmails: () => list(env('INSTRUCTOR_EMAILS')),

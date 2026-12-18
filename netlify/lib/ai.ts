@@ -26,6 +26,11 @@ function openai() {
 
 type Step = AiLog['step'];
 
+// I4: the interviewer must answer fast; a slow reply fails over to the retry.
+const INTERVIEWER_TIMEOUT_MS = 6_000;
+// Report and transcription calls get most of the function's time limit, minus room to log.
+const longTimeout = () => config.functionLimitMs() - 1_500;
+
 async function logged<T>(
   interviewId: string,
   step: Step,
@@ -98,7 +103,7 @@ export async function interviewerTurn(opts: {
   return logged(opts.interviewId, step, model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(TurnSchema, 'interviewer_turn') },
-      { timeout: 8_000 },
+      { timeout: INTERVIEWER_TIMEOUT_MS },
     );
     const text = res.choices[0]?.message.parsed?.text?.trim();
     if (!text) throw new HttpError(502, 'The AI service returned an empty question.', 'ai_error');
@@ -125,7 +130,7 @@ export async function decideAfterFollowup(opts: {
   return logged(opts.interviewId, 'follow-up', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(DecisionSchema, 'interviewer_decision') },
-      { timeout: 8_000 },
+      { timeout: INTERVIEWER_TIMEOUT_MS },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p) throw new HttpError(502, 'The AI service returned an empty reply.', 'ai_error');
@@ -152,7 +157,7 @@ export async function transcribe(opts: { interviewId: string; turnIndex: number;
       response_format: 'json',
       ...(model === 'gpt-transcribe' ? { languages: ['en'], keywords: ['um', 'uh', 'like', 'you know'] } : { language: 'en' }),
     };
-    const res = await openai().audio.transcriptions.create(params, { timeout: 20_000 });
+    const res = await openai().audio.transcriptions.create(params, { timeout: longTimeout() });
     return { output: (res.text || '').trim(), costUsd: cost };
   });
 }
@@ -193,10 +198,13 @@ export async function analyzeBlock(opts: {
   return logged(opts.interviewId, 'report', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(BlockSchema, 'answer_notes') },
-      { timeout: 25_000 },
+      { timeout: longTimeout() },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p) throw new HttpError(502, 'The analyzer returned an empty result.', 'ai_error');
+    // F2: every answer needs its own note; a skipped answer is a failure, not a placeholder.
+    const missing = opts.items.filter((i) => !p.answers.some((a) => a.answer_id === i.answerId && a.note.trim()));
+    if (missing.length) throw new HttpError(502, 'The analyzer skipped an answer.', 'ai_error');
     return { output: p.answers, costUsd: chatCost(model, res.usage) };
   });
 }
@@ -216,15 +224,13 @@ export async function topFixes(opts: { interviewId: string; digest: string; vali
   return logged(opts.interviewId, 'report', model, messages, async () => {
     const res = await openai().chat.completions.parse(
       { model, messages, reasoning_effort: 'low', response_format: zodResponseFormat(FixesSchema, 'top_fixes') },
-      { timeout: 25_000 },
+      { timeout: longTimeout() },
     );
     const p = res.choices[0]?.message.parsed;
     if (!p || p.fixes.length < 3) throw new HttpError(502, 'The analyzer did not return three fixes.', 'ai_error');
-    const fixes = p.fixes.slice(0, 3).map((f) => ({
-      title: f.title.trim(),
-      detail: f.detail.trim(),
-      turnIndex: opts.validIds.includes(f.answer_id) ? f.answer_id : opts.validIds[0],
-    }));
+    // F4: each fix must point at a real answer; never guess which one.
+    if (p.fixes.slice(0, 3).some((f) => !opts.validIds.includes(f.answer_id))) throw new HttpError(502, 'The analyzer pointed a fix at an unknown answer.', 'ai_error');
+    const fixes = p.fixes.slice(0, 3).map((f) => ({ title: f.title.trim(), detail: f.detail.trim(), turnIndex: f.answer_id }));
     return { output: { summary: p.summary.trim(), fixes }, costUsd: chatCost(model, res.usage) };
   });
 }

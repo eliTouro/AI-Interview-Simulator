@@ -56,8 +56,16 @@ export async function getAudio(id: string, turn: number) {
   return { data: res.data, mime: String((res.metadata as { mime?: string })?.mime || 'audio/webm') };
 }
 
+/** Which answers of an interview really have stored audio. */
+export async function audioTurns(id: string): Promise<Set<number>> {
+  const { blobs } = await audio().list({ prefix: `${id}/` });
+  return new Set(blobs.map((b) => Number(b.key.slice(id.length + 1))));
+}
+
 // ---------- AI call logs ----------
-export const saveLog = (log: AiLog) => logs().setJSON(`${log.interviewId}/${log.at}-${log.id}`, log);
+// The key carries the call's cost (millionths of a dollar), so Team view can total costs
+// by listing keys instead of reading every log.
+export const saveLog = (log: AiLog) => logs().setJSON(`${log.interviewId}/${log.at}-${log.id}~${Math.round((log.costUsd || 0) * 1e6)}`, log);
 export async function listLogs(interviewId: string): Promise<AiLog[]> {
   const { blobs } = await logs().list({ prefix: `${interviewId}/` });
   const all = await Promise.all(blobs.map((b) => logs().get(b.key, { type: 'json' }) as Promise<AiLog | null>));
@@ -90,8 +98,11 @@ export async function getTranscripts(id: string): Promise<Record<number, StoredT
 export async function costsByInterview(): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   for await (const page of logs().list({ paginate: true })) {
-    const batch = await Promise.all(page.blobs.map((b) => logs().get(b.key, { type: 'json' }) as Promise<AiLog | null>));
-    for (const l of batch) if (l) out[l.interviewId] = (out[l.interviewId] ?? 0) + (l.costUsd || 0);
+    for (const b of page.blobs) {
+      const interviewId = b.key.split('/')[0];
+      const micro = b.key.match(/~(\d+)$/);
+      out[interviewId] = (out[interviewId] ?? 0) + (micro ? Number(micro[1]) / 1e6 : 0);
+    }
   }
   return out;
 }

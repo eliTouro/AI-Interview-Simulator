@@ -35,7 +35,7 @@ Accounts listed in `TEAM_EMAILS` or `INSTRUCTOR_EMAILS` see a **Team view**:
 - Every interview from every user, including failed ones and ones users deleted (marked as deleted).
 - Each interview's transcript, audio, report, rating and full AI call log (step, prompt version, model, input, output, response time, estimated cost, error).
 - A one-click **JSON export** of all interviews without audio, enough to rerun the analyzer offline.
-- A summary: interviews started, completed and failed; average rating; average AI cost per interview.
+- A summary: interviews started, completed and failed; average rating; average AI cost per interview (averaged over interviews that made at least one AI call).
 
 Team accounts have no daily cap.
 
@@ -87,7 +87,7 @@ netlify/
   functions/api.mts   all HTTP routes
   lib/                auth, AI calls, prompts, measures, storage, time zone, mock AI for local tests
 shared/types.ts       types and constants shared by browser and server (thresholds, limits)
-tests/                end-to-end test of all 14 acceptance checks (Playwright)
+tests/                end-to-end test of acceptance checks 1–13 and the failure paths (Playwright)
 ```
 
 ### API
@@ -126,6 +126,7 @@ Set these in **Netlify → Site configuration → Environment variables**. Never
 | `ANALYZER_MODEL` | no | Default `gpt-5.4-mini` |
 | `TRANSCRIBE_MODEL` | no | Default `gpt-transcribe` |
 | `APP_TIME_ZONE` | no | Time zone for the daily cap. Default `America/New_York` |
+| `FUNCTION_TIMEOUT_SECONDS` | no | Your Netlify function time limit (default `10`). AI calls are timed to finish inside it; raise this only if your plan allows longer functions |
 | `PRICE_<MODEL>` | no | Cost estimate override, `input,output` USD per 1M tokens, e.g. `PRICE_GPT_5_4_MINI=0.75,4.5` |
 | `PRICE_TRANSCRIBE_PER_MIN` | no | Transcription cost estimate per audio minute. Default `0.006` |
 
@@ -146,7 +147,7 @@ npm install
 Create `.env` (gitignored). For a fully offline run with fake AI and a fake sign-in:
 
 ```bash
-SESSION_SECRET=local-dev-secret-change-me-0123456789
+SESSION_SECRET=<any long random string>
 MOCK_AI=1          # canned interviewer and analyzer, no OpenAI calls
 DEV_AUTH=1         # email-only sign-in form
 TEAM_EMAILS=team@example.com
@@ -195,3 +196,4 @@ npm run build && grep -rEn "sk-[A-Za-z0-9_-]{20,}|OPENAI_API_KEY=|SESSION_SECRET
 - The owner, the project team and the instructor can see them; no one else can, by any link.
 - Deleting an interview hides it from your History. The team keeps its copy, as the recording notice says.
 - No key or secret is in the browser or the repository. All traffic is HTTPS.
+- The landing page has a short privacy section for visitors who haven't signed in. The full guide (`/help`) is for signed-in users.

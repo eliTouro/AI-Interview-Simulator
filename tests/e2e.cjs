@@ -173,7 +173,10 @@ async function answer(page, text) {
       await page.fill('textarea', 'Helpful fixes!');
       await page.getByTestId('save-rating').click();
       await page.getByText('Your rating was saved').waitFor();
-      check('F5: rating saved', true);
+      const reportId = page.url().split('/interviews/')[1].split(/[?#]/)[0];
+      const saved = await page.evaluate(async (id) => (await (await fetch(`/api/interviews/${id}`)).json()).interview.rating, reportId);
+      check('F5: rating saved', saved?.score === 4 && saved?.comment === 'Helpful fixes!', JSON.stringify(saved));
+      const fixesBefore = await page.getByTestId('fixes').innerText();
       await page.getByRole('tab', { name: /Transcript/ }).click();
       await shot(page, '10-transcript-tab');
       const audios = await page.locator('audio').count();
@@ -195,6 +198,7 @@ async function answer(page, text) {
       await shot(page, '11-history');
       await page.getByTestId('history-list').locator('a').first().click();
       await page.getByTestId('fixes').waitFor();
+      const fixesAfter = await page.getByTestId('fixes').innerText();
       const audioOk = await page.evaluate(async () => {
         const a = document.querySelector('audio');
         if (!a) return 'no-audio-element';
@@ -208,7 +212,12 @@ async function answer(page, text) {
         const r = await fetch(a.src);
         return r.ok && (r.headers.get('content-type') || '').startsWith('audio') ? 'ok' : `bad ${r.status}`;
       });
-      check('Check 8: reopened from History with transcript, audio, report', audioOk2 === 'ok' || audioOk === 'ok', `${audioOk}/${audioOk2}`);
+      const transcriptTxt = await page.getByTestId('full-transcript').innerText();
+      check(
+        'Check 8: reopened from History with transcript, audio, report (unchanged)',
+        audioOk2 === 'ok' && fixesAfter === fixesBefore && /Dana/.test(transcriptTxt),
+        `${audioOk}/${audioOk2}, report ${fixesAfter === fixesBefore ? 'unchanged' : 'CHANGED'}`,
+      );
 
       // ---------------- Check 10: another user can't open it
       const other = await newPage(browser);
@@ -216,7 +225,10 @@ async function answer(page, text) {
       await acceptNotice(other.page);
       await other.page.goto(interviewUrl.replace('/interview/', '/interviews/'));
       await other.page.getByText('Interview not found').waitFor();
-      check('Check 10: second user sees no content', (await other.page.getByTestId('fixes').count()) === 0);
+      const apiStatus = await other.page.evaluate(async (u) => (await fetch(`/api/interviews/${u.split('/').pop()}`)).status, interviewUrl);
+      check('Check 10: second user sees no content', (await other.page.getByTestId('fixes').count()) === 0 && apiStatus === 404, `API ${apiStatus}`);
+      // Give the second user an interview of their own, for Check 11.
+      await other.page.evaluate(() => fetch('/api/interviews', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ length: 'short', targetRole: 'Second user' }) }));
       await shot(other.page, '12-other-user-404');
       await other.ctx.close();
 
@@ -240,7 +252,10 @@ async function answer(page, text) {
       await answer(page, 'This answer triggers an AI failure [[fail]] for the test.');
       await page.getByText('The interview couldn’t continue').waitFor({ timeout: 20000 });
       await shot(page, '14-ai-failure');
-      check('AI failure: retried, then saved as failed', true);
+      const failedId = page.url().split('/interview/')[1];
+      const failedIv = await page.evaluate(async (id) => (await (await fetch(`/api/interviews/${id}`)).json()).interview, failedId);
+      const failLogs = await page.evaluate(async (id) => (await fetch(`/api/interviews/${id}/logs`)).status, failedId);
+      check('AI failure: retried, then saved as failed', failedIv.status === 'failed' && !!failedIv.turns[0].answer, `status ${failedIv.status}, answer kept: ${!!failedIv.turns[0].answer} (logs ${failLogs} for non-staff)`);
       await page.goto(BASE + '/setup');
       await page.getByText(/2 of 3|1 of 3/).first().waitFor();
       const quotaTxt = await page.getByTestId('quota').innerText();
@@ -250,10 +265,12 @@ async function answer(page, text) {
       await page.getByTestId('start-interview').click();
       await waitListening(page);
       // Empty answer: Done with no words → asked to repeat (failure case)
+      const qBefore = await page.getByTestId('question').innerText();
       await page.getByTestId('done-answering').click();
       await page.getByText('We didn’t catch any words').waitFor({ timeout: 15000 });
       await shot(page, '15-empty-answer');
-      check('Nothing transcribed: asked to repeat', true);
+      const qAfter = await page.getByTestId('question').innerText();
+      check('Nothing transcribed: asked to repeat, same question', qAfter === qBefore);
       await page.getByTestId('answer-again').click();
       await answer(page, 'I resolved a scheduling conflict between two clubs by proposing alternating weeks.');
       await waitListening(page);
@@ -289,15 +306,16 @@ async function answer(page, text) {
       await page.getByTestId('team-summary').waitFor();
       await shot(page, '18-team');
       const list = await page.getByTestId('team-list').innerText();
-      check('Check 11: team sees both users', list.includes(user) && list.includes(`dave-${run}`) === false ? list.includes(user) : list.includes(user));
+      check('Check 11: team sees both users', list.includes(user) && list.includes(`dave-${run}`));
       check('Check 13b: deleted interview visible and marked in Team view', /Deleted by user/.test(list));
       const dl = await Promise.all([page.waitForEvent('download'), page.getByTestId('export').click()]);
       const file = await dl[0].path();
       const data = JSON.parse(fs.readFileSync(file, 'utf8'));
       check('Check 11: export downloads', Array.isArray(data.interviews) && data.interviews.length > 0, `${data.interviews.length} interviews`);
-      await page.getByTestId('team-list').locator('a').filter({ hasText: user }).first().click();
+      await page.getByTestId('team-list').locator('a').filter({ hasText: user }).filter({ hasText: 'Completed' }).first().click();
       await page.getByTestId('ai-logs').getByText(/question|follow-up/i).first().waitFor();
-      check('Check 11: AI call logs visible', true);
+      const logsTxt = await page.getByTestId('ai-logs').innerText();
+      check('Check 11: AI call logs visible', /question/i.test(logsTxt) && /follow-up/i.test(logsTxt) && /transcription/i.test(logsTxt) && /report/i.test(logsTxt));
       await shot(page, '19-team-interview');
       await ctx.close();
     }

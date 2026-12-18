@@ -30,7 +30,7 @@ When I6 cuts the answer off, or the user clicks End interview mid-answer, nobody
 
 From 2:00 to 2:30 the user is already "too long" and hasn't been told. The 2:30 warning is about the hard cutoff, not about good length, so the two thresholds work against each other.
 
-**What we did:** Both rules are implemented as written. The Setup page, the Help page and the report all say "aim for 30 seconds to 2 minutes", so the user knows the target before they start.
+**What we did:** Both rules are implemented as written. The Setup page and the report say "aim for 30 seconds to 2 minutes", and the Help page lists the 2-minute flag, so the user knows the target before they start. The 3 minutes are counted from the first word, the same way answer length is.
 
 ### 4. The report "ends with" the top 3 fixes, but also "leads with" them
 > **F4.** "The report **ends** with the top 3 things to fix."
@@ -59,7 +59,7 @@ P4 says recordings go *only* to AI services. T1 sends them to people, and "to im
 
 The course rubric scores "works on a phone as well as a laptop". The spec rules phones out.
 
-**What we did:** The whole app is responsive and works on phones (Chrome on Android, Safari on iOS). The Setup page shows a short note that the spec officially supports laptops and desktops. Unsupported browsers (for example Firefox, which has no speech recognition) get a clear message on Setup, before the interview starts.
+**What we did:** The whole app is responsive and works on phones (Chrome on Android, Safari on iOS). On a phone, the Setup page notes that a laptop with Chrome, Edge or Safari gives the most reliable speech recognition. Unsupported browsers (for example Firefox, which has no speech recognition) get a clear message on Setup, before the interview starts.
 
 ### 8. I4's 5-second promise vs "retry once"
 > **I4.** "The interviewer starts speaking within 5 seconds of Done answering."
@@ -67,7 +67,7 @@ The course rubric scores "works on a phone as well as a laptop". The spec rules 
 
 A call that times out and is retried can't fit in 5 seconds, so the two rules conflict on the bad path.
 
-**What we did:** The interviewer runs on a fast model at low reasoning effort, and the next question is requested in parallel with the audio upload, not after it. In testing it starts speaking in about 1–3 s. On an error the screen says so in plain words and retries once. If that also fails, the interview is saved as *failed* and doesn't count toward the cap.
+**What we did:** The interviewer runs on a fast model at low reasoning effort with a 6-second timeout, and the next question is requested in parallel with the audio upload, not after it (except when the live captions caught nothing, when the server transcript is needed first to rule out an empty answer). On an error the screen says so in plain words and retries once, after 0.4 s. A retry can't fit in 5 seconds, so on that path I4 is not met. If that also fails, the interview is saved as *failed* and doesn't count toward the cap.
 
 ### 9. The A5 roles: "Team" and "Instructor" are the same role
 > **A5.** "There are three roles. … Team and Instructor accounts also see every interview (Team view) and are exempt from the daily cap."
@@ -185,7 +185,7 @@ The MVP's "Credit protection … so outsiders can't use up the AI credits" is go
 
 v1 doesn't mention it, even though the MVP calls it a *course* requirement.
 
-**What we did:** Every feature goes through a JSON API under `/api/*`, documented in the README, and the repository includes an end-to-end test (`tests/e2e.cjs`) that runs all 14 acceptance checks.
+**What we did:** Every feature goes through a JSON API under `/api/*`, documented in the README, and the repository includes an end-to-end test (`tests/e2e.cjs`) that runs acceptance checks 1–13 and the failure paths against a mock AI. Check 14 is a one-line search, given in the README.
 
 ### 25. "Rambling" is a verdict, not a measure
 > **Measure, Rambling:** "The answer repeats a point or never reaches a result." **Flagged when:** "The analyzer judges so, and quotes where."

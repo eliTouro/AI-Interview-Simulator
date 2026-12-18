@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { ArrowRight, Clock, FileText, Hand, MessageSquareQuote, Mic, Repeat, Sparkles, Timer, Waves as WavesIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { GoogleSignIn } from '../components/SignIn';
 import { ButtonLink, Card, Pill } from '../components/ui';
 import { InterviewerPortrait, Waves } from '../components/visuals';
@@ -9,6 +9,11 @@ import { useSession } from '../lib/session';
 export function Landing() {
   const { me, loading } = useSession();
   const ready = me?.user.noticeAcceptedAt;
+
+  // Links like /#privacy arrive before the page has rendered; scroll once it has.
+  useEffect(() => {
+    if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50);
+  }, []);
 
   return (
     <>
@@ -94,6 +99,19 @@ export function Landing() {
         </div>
       </section>
 
+      {/* Privacy, readable before signing in */}
+      <section className="mx-auto max-w-6xl scroll-mt-20 px-4 py-12 sm:px-6" id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title" className="text-sm font-medium uppercase tracking-widest text-faint">
+          Privacy
+        </h2>
+        <ul className="mt-5 grid gap-3 text-[15px] text-muted sm:grid-cols-2">
+          <li>• Your voice and transcripts are recorded and saved so you can review them in History.</li>
+          <li>• The project team and the course instructor can read and hear them to improve the product. Other users can’t, by any link.</li>
+          <li>• Recordings go only to the AI services that process them (OpenAI, and your browser’s speech service for live captions).</li>
+          <li>• Deleting an interview removes it from your History; the team keeps its copy.</li>
+        </ul>
+      </section>
+
       {/* CTA */}
       <section className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6">
         <Card className="relative overflow-hidden p-8 sm:p-12">
@@ -102,7 +120,12 @@ export function Landing() {
             <div>
               <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Ready when you are.</h2>
               <p className="mt-2 text-muted">
-                Works best in Chrome, Edge or Safari with headphones or a quiet room. <a className="underline decoration-line-strong underline-offset-4 hover:text-fg" href="/help">Read the full guide →</a>
+                Works best in Chrome, Edge or Safari with headphones or a quiet room.{' '}
+                {me && (
+                  <a className="underline decoration-line-strong underline-offset-4 hover:text-fg" href="/help">
+                    Read the full guide →
+                  </a>
+                )}
               </p>
             </div>
             {me ? (

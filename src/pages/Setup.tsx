@@ -70,6 +70,13 @@ export default function Setup() {
           </Notice>
         </div>
       )}
+      {support.warning && (
+        <div className="mt-6">
+          <Notice tone="warn" title="Unsupported browser" icon={<AlertTriangle className="size-5" />}>
+            {support.warning}
+          </Notice>
+        </div>
+      )}
       {support.ok && support.mobile && (
         <div className="mt-6">
           <Notice tone="accent" title="You’re on a phone" icon={<Info className="size-5" />}>

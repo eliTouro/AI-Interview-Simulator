@@ -115,8 +115,10 @@ async function loadFor(user: StoredUser, id: string, opts: { ownerOnly?: boolean
 }
 
 async function withTranscripts(iv: Interview) {
-  const t = await db.getTranscripts(iv.id);
+  const [t, stored] = await Promise.all([db.getTranscripts(iv.id), db.audioTurns(iv.id)]);
   for (const turn of iv.turns) {
+    // Show a player only for audio that was actually saved.
+    if (turn.answer) turn.answer.hasAudio = stored.has(turn.index);
     if (turn.answer && t[turn.index]?.text) {
       turn.answer.transcript = t[turn.index].text;
       turn.answer.transcriptSource = t[turn.index].source;
@@ -397,9 +399,10 @@ route('POST', '/api/interviews/:id/fail', async (req, p) => {
   if (iv.status === 'in_progress') {
     // Only the server's own log can mark an interview failed: the last AI call must
     // have errored recently. Otherwise a client could dodge the daily cap.
-    const lastLog = (await db.listLogs(iv.id)).at(-1);
-    const recent = lastLog && Date.now() - new Date(lastLog.at).getTime() < 5 * 60_000;
-    if (!lastLog?.error || !recent) throw new HttpError(409, 'No AI failure was recorded for this interview.', 'not_failed');
+    // Look only at interviewer calls: a transcription that succeeded in parallel must not hide the error.
+    const lastTurnCall = (await db.listLogs(iv.id)).filter((l) => l.step === 'question' || l.step === 'follow-up').at(-1);
+    const recent = lastTurnCall && Date.now() - new Date(lastTurnCall.at).getTime() < 5 * 60_000;
+    if (!lastTurnCall?.error || !recent) throw new HttpError(409, 'No AI failure was recorded for this interview.', 'not_failed');
     iv.status = 'failed';
     iv.failureReason = str(body.reason, 300) || 'The AI service failed twice.';
     iv.endedAt = new Date().toISOString();
@@ -474,12 +477,13 @@ route('POST', '/api/interviews/:id/report/finalize', async (req, p) => {
   for (const [q, turns] of groups) {
     for (const t of turns) {
       const a = drafts[q].analyses.find((x) => x.answer_id === t.index);
+      if (!a) throw new HttpError(502, 'An answer is missing its analysis. Please retry.', 'ai_error');
       const text = answerText(t);
       const ctx = a ? { like: a.like_filler, sortOf: a.sort_of_filler, kindOf: a.kind_of_filler } : heuristicContextFillers(text);
       const quote = a?.quote && quoteIsReal(a.quote, text) ? a.quote : text.split(/\s+/).slice(0, 14).join(' ');
       answers.push({
         turnIndex: t.index,
-        note: a?.note || 'No note could be produced for this answer.',
+        note: a.note,
         quote,
         measures: buildMeasures({
           transcript: text,
